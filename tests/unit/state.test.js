@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const { lib, makeProject, ctxFor } = require('../helpers');
 
-const { makeCtx, loadState, saveState, nextSeq, markCodeChange, quickFixOk, riskyOk, pushOk, freshState } = lib('state');
+const { makeCtx, loadState, saveState, nextSeq, markCodeChange, quickFixOk, riskyOk, pushOk, freshState, withStateLock } = lib('state');
 
 describe('state.js', () => {
   test('context: project, data folder, per-project state file, temp folders', () => {
@@ -65,5 +65,31 @@ describe('state.js', () => {
     assert.ok(!pushOk(ctx, s), 'a code change cancels approve push');
     s.risky.sessionId = 'other';
     assert.ok(!riskyOk(ctx, s), 'grants belong to one session');
+  });
+
+  test('state lock: held during the work, released after, even on errors', () => {
+    const P = makeProject();
+    const ctx = ctxFor(P);
+    const lock = `${ctx.stateFile}.lock`;
+    assert.equal(withStateLock(ctx, () => fs.existsSync(lock)), true);
+    assert.equal(fs.existsSync(lock), false);
+    assert.throws(() => withStateLock(ctx, () => {
+      throw new Error('boom');
+    }), /boom/);
+    assert.equal(fs.existsSync(lock), false);
+  });
+
+  test('state lock: a lock left by a crashed hook is taken over', () => {
+    const P = makeProject();
+    const ctx = ctxFor(P);
+    const lock = `${ctx.stateFile}.lock`;
+    fs.mkdirSync(path.dirname(lock), { recursive: true });
+    fs.writeFileSync(lock, 'crashed');
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(lock, old, old);
+    const t0 = Date.now();
+    assert.equal(withStateLock(ctx, () => 'ran'), 'ran');
+    assert.ok(Date.now() - t0 < 2000, 'did not wait for the full timeout');
+    assert.equal(fs.existsSync(lock), false);
   });
 });

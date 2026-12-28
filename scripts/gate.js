@@ -33,11 +33,15 @@ const { findSecret } = require('./lib/secrets');
 const { analyzeShell } = require('./lib/shell/analyze');
 const { destructiveSql } = require('./lib/shell/sql');
 const { tokenize } = require('./lib/shell/tokenize');
-const { makeCtx } = require('./lib/state');
+const { makeCtx, withStateLock } = require('./lib/state');
 
 function run(event, input, env, opts) {
   input = input && typeof input === 'object' ? input : {};
   const ctx = makeCtx(input, env || process.env, opts || {});
+  return withStateLock(ctx, () => dispatch(event, ctx));
+}
+
+function dispatch(event, ctx) {
   switch (event) {
     case 'session-start':
       return onSessionStart(ctx);

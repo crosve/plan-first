@@ -99,6 +99,57 @@ function saveState(ctx, state) {
   fs.renameSync(tmp, ctx.stateFile);
 }
 
+const LOCK_WAIT_MS = 8000;
+const LOCK_STALE_MS = 15000;
+
+function sleepMs(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Run fn while holding this project's state lock, so hooks that run at the
+ * same time (parallel tool calls) can't overwrite each other's updates.
+ * A lock left behind by a crashed hook is taken over once it is stale.
+ */
+function withStateLock(ctx, fn) {
+  const lockFile = `${ctx.stateFile}.lock`;
+  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+  const token = `${process.pid}-${Date.now()}-${Math.random()}`;
+  const start = Date.now();
+  for (;;) {
+    try {
+      fs.writeFileSync(lockFile, token, { flag: 'wx' });
+      break;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      let stale = false;
+      try {
+        stale = Date.now() - fs.statSync(lockFile).mtimeMs > LOCK_STALE_MS;
+      } catch (_) {
+        continue; // released between our attempts
+      }
+      if (stale || Date.now() - start > LOCK_WAIT_MS) {
+        try {
+          fs.unlinkSync(lockFile);
+        } catch (_) {
+          /* someone else took it over */
+        }
+        continue;
+      }
+      sleepMs(5 + Math.floor(Math.random() * 10));
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      if (fs.readFileSync(lockFile, 'utf8') === token) fs.unlinkSync(lockFile);
+    } catch (_) {
+      /* already gone */
+    }
+  }
+}
+
 function nextSeq(state) {
   state.seq = (state.seq || 0) + 1;
   state._dirty = true;
@@ -124,6 +175,7 @@ function pushOk(ctx, state) {
 }
 
 module.exports = {
+  withStateLock,
   makeCtx,
   loadState,
   saveState,
