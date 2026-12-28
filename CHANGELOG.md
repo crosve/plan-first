@@ -38,6 +38,9 @@ Found by two adversarial reviews and new unit tests. Each one now has a regressi
 - A `.env` staged via `git stage`, `add -Av`, magic pathspecs or `update-index` is now caught.
 
 ### Fixed
+- Found in a live end-to-end run:
+  - The plan didn't close when Claude finished the work after a Stop-hook reminder. It closed only on a later turn.
+  - `approve plan` refused plans whose headings used contractions ("What you'll get"). The skill now also lists the exact headings, in case Claude can't read the template.
 - Wrongly blocked commands while locked, now allowed:
   - `awk` and `base64`;
   - venv `source`, `export`, `set` and loops;

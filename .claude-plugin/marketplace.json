@@ -9,7 +9,7 @@
       "name": "plan-first",
       "source": "./",
       "description": "Plan before code: questions, a reviewed plain-English plan, and a lock until you approve it.",
-      "version": "0.2.0"
+      "version": "0.3.0"
     }
   ]
 }

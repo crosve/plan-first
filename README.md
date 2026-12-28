@@ -188,7 +188,7 @@ Nothing lock-related is written into your repo.
 ## What's in this folder
 
 ```
-.claude-plugin/plugin.json        plugin manifest (version 0.2.0)
+.claude-plugin/plugin.json        plugin manifest (version 0.3.0)
 .claude-plugin/marketplace.json   local marketplace, so this folder can be installed
 hooks/hooks.json                  wires the lock into Claude Code
 scripts/gate.js                   the lock's entry point (Node.js, no dependencies)
@@ -217,6 +217,18 @@ npm run test:unit           # one file per module, e.g. tests/unit/shell/git.tes
 npm run test:integration    # whole-hook behaviour
 npm run test:coverage       # fails if coverage drops below 97% lines, 93% branches, 97% functions
 claude plugin validate .    # checks the manifests, hooks, skills and agents
+```
+
+**Evals** check how the skills make Claude behave, which the tests above can't. They're in `evals/`, one folder per case:
+- a vague request becomes a plan, not code;
+- questions are about outcomes;
+- a second feature waits for its own plan;
+- a big feature is split into parts.
+
+Each case runs real Claude sessions with and without the plugin, so it costs money. Cap it:
+
+```bash
+claude plugin eval . --scaffold --trust-plugin --allow-tools Write Edit --runs 1 --max-cost-usd 10
 ```
 
 **Finding where a failure comes from.**

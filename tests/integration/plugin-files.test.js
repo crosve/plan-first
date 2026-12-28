@@ -48,7 +48,8 @@ describe('plugin wiring', () => {
     const pj = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     const mj = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(pj.name, 'plan-first');
-    assert.equal(pj.version, '0.2.0');
+    assert.equal(pj.version, '0.3.0');
+    assert.equal(mj.plugins[0].version, pj.version, 'marketplace and plugin versions match');
     assert.equal(mj.plugins[0].name, 'plan-first');
     assert.equal(mj.plugins[0].source, './');
   });
