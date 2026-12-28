@@ -1,0 +1,3 @@
+# Keep line endings as LF everywhere (Windows checkouts too): the hooks and tests read these files.
+* text=auto eol=lf
+*.png binary

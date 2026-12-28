@@ -21,8 +21,12 @@ function realish(p) {
   }
 }
 
+/** Windows and macOS file systems usually ignore case, so paths are compared that way there. */
+const CASE_INSENSITIVE = process.platform === 'win32' || process.platform === 'darwin';
+
 function isInside(child, parent) {
-  const rel = path.relative(parent, child);
+  const fold = (p) => (CASE_INSENSITIVE ? String(p).toLowerCase() : String(p));
+  const rel = path.relative(fold(parent), fold(child));
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 }
 

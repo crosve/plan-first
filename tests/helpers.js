@@ -26,7 +26,8 @@ const gate = require(GATE);
 // ---------------------------------------------------------------------------
 
 function tmp(prefix) {
-  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  // .native expands Windows short names (RUNNER~1), matching what the gate sees.
+  return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
 
 function sh(dir, ...args) {
