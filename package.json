@@ -4,10 +4,10 @@
   "private": true,
   "description": "Development scripts for the plan-first Claude Code plugin. The plugin itself has no dependencies; nothing here needs installing.",
   "scripts": {
-    "test": "node --test tests/",
-    "test:unit": "node --test tests/unit/",
-    "test:integration": "node --test tests/integration/",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include='scripts/**' --test-coverage-lines=97 --test-coverage-branches=93 --test-coverage-functions=97 tests/",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "test:unit": "node --test \"tests/unit/**/*.test.js\"",
+    "test:integration": "node --test \"tests/integration/**/*.test.js\"",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"scripts/**\" --test-coverage-lines=97 --test-coverage-branches=93 --test-coverage-functions=97 \"tests/**/*.test.js\"",
     "explain": "node scripts/gate.js explain"
   },
   "engines": {

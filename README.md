@@ -203,7 +203,7 @@ tests/manual-flow.sh              builds a throwaway project to try the whole fl
 Nothing needs installing; Node.js 22.8 or newer runs everything.
 
 ```bash
-npm test                    # all tests (same as: node --test tests/)
+npm test                    # all tests (same as: node --test "tests/**/*.test.js")
 npm run test:unit           # one file per module, e.g. tests/unit/shell/git.test.js
 npm run test:integration    # whole-hook behaviour
 npm run test:coverage       # fails if coverage drops below 97% lines, 93% branches, 97% functions
