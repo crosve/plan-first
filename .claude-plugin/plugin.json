@@ -4,9 +4,21 @@
   "version": "0.3.0",
   "description": "Turns vague requests into a plain-English plan, has it reviewed, and keeps code locked until you type `approve plan`. For people who use Claude Code without reading code.",
   "author": {
-    "name": "plan-first"
+    "name": "Crosve Lucero",
+    "url": "https://github.com/crosve"
   },
-  "keywords": ["planning", "guardrail", "review", "security", "beginners", "approval"],
+  "homepage": "https://github.com/crosve/plan-first#readme",
+  "repository": "https://github.com/crosve/plan-first",
+  "license": "MIT",
+  "keywords": [
+    "planning",
+    "guardrail",
+    "review",
+    "security",
+    "beginners",
+    "approval"
+  ],
+  "icon": "./.claude-plugin/icon.png",
   "engines": {
     "claude-code": ">=2.1.295"
   }

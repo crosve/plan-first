@@ -20,7 +20,7 @@ instructions Claude might forget.
 
 ## Install
 
-From GitHub (you need access to the repository while it is private):
+From GitHub:
 
 ```bash
 claude plugin marketplace add crosve/plan-first
@@ -254,3 +254,7 @@ node scripts/gate.js explain --powershell "Remove-Item -Recurse build"
 
 Set `CLAUDE_PLUGIN_DATA` to the plugin's data folder (for example
 `~/.claude/plugins/data/plan-first-plan-first-local`) to explain against the project's real lock state.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The icon's source is `assets/icon.svg`.
