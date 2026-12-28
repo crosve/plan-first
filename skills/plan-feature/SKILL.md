@@ -87,7 +87,10 @@ How to split it:
 
 ## Step 2. Draft, then critique
 
-1. Copy [plan-template.md](plan-template.md) to `docs/plans/<YYYY-MM-DD>-<short-name>.md` and fill in every section. Write it in plain English, with the technical detail under **How it works** and **Build steps**.
+1. Copy the template at `${CLAUDE_SKILL_DIR}/plan-template.md` ([plan-template.md](plan-template.md)) to `docs/plans/<YYYY-MM-DD>-<short-name>.md` and fill in every section. Write it in plain English, with the technical detail under **How it works** and **Build steps**.
+   - If you can't read the template, use exactly these `##` headings, in this order. plan-first refuses approval if one is missing:
+     What you will get · Who can do what · What could go wrong · Questions and answers · Choices I made for you · Size and parts · How it works · Data · Security · How it is tested · How to undo it · Done when · Build steps.
+   - At the top, put `Part: 1 of 1` (or `N of M`) and `Builds on: none` (or the previous part's plan file).
    - For database work, follow the `design-database` skill.
    - For anything with servers, background jobs, outside services or running costs, follow `design-system`.
    - For the **Security** section, follow `secure-feature`.

@@ -20,12 +20,21 @@ instructions Claude might forget.
 
 ## Install
 
-From this folder (or with the full path to it):
+From GitHub (you need access to the repository while it is private):
+
+```bash
+claude plugin marketplace add crosve/plan-first
+claude plugin install plan-first@plan-first-local
+```
+
+Or from a copy on your computer (the folder, or the full path to it):
 
 ```bash
 claude plugin marketplace add /path/to/plan-first
 claude plugin install plan-first@plan-first-local
 ```
+
+To update later: `claude plugin marketplace update plan-first-local`, then start a new session.
 
 Then start Claude Code in your project as usual.
 

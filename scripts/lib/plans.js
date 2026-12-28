@@ -52,14 +52,31 @@ function stripTicks(s) {
   return String(s || '').trim().replace(/^`+|`+$/g, '').trim();
 }
 
+/**
+ * Heading names are matched loosely: case, numbering, formatting, curly quotes
+ * and contractions don't matter ("What you'll get" = "What you will get").
+ */
+function normHeading(h) {
+  return String(h)
+    .replace(/^\d+[.)]\s*/, '')
+    .replace(/[*_`]/g, '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .toLowerCase()
+    .replace(/\byou'll\b/g, 'you will')
+    .replace(/\bit's\b/g, 'it is')
+    .replace(/\bcan't\b/g, 'cannot')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function parsePlan(text) {
   const headings = new Set();
   const re = /^#{1,4}\s+(.+?)\s*#*\s*$/gm;
   let m;
   while ((m = re.exec(text))) {
-    headings.add(m[1].replace(/^\d+[.)]\s*/, '').replace(/[*_`]/g, '').trim().toLowerCase());
+    headings.add(normHeading(m[1]));
   }
-  const missing = REQUIRED_SECTIONS.filter((s) => !headings.has(s.toLowerCase()));
+  const missing = REQUIRED_SECTIONS.filter((s) => !headings.has(normHeading(s)));
   const tm = /^[ \t>*-]*(?:\*\*)?Test command:(?:\*\*)?[ \t]*(.*)$/im.exec(text);
   const pm = /^[ \t>*-]*(?:\*\*)?Part:(?:\*\*)?[ \t]*(\d+)\s*of\s*(\d+)/im.exec(text);
   const bm = /^[ \t>*-]*(?:\*\*)?Builds on:(?:\*\*)?[ \t]*(.*)$/im.exec(text);

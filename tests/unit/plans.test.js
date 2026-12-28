@@ -72,4 +72,10 @@ describe('plans.js', () => {
     assert.equal(s.cancelled[0].reason, 'edited');
     assert.equal(P_.currentApproval(ctx, s), null, 'stays cancelled');
   });
+
+  test('section names are matched loosely (contractions, curly quotes, numbering)', () => {
+    const t = ["## 1. What you'll get", '## Who can do what', '## What could go wrong', '## Questions and answers', '## Choices I made for you', '## Size and parts', '## How it works', '## Data', '## Security', "## How it\u2019s tested", '## How to undo it', '## Done when', '## Build steps'].join('\n');
+    assert.deepEqual(P_.parsePlan(t).missing, []);
+    assert.deepEqual(P_.parsePlan('## Testing\n').missing.includes('How it is tested'), true, 'a different name still counts as missing');
+  });
 });
