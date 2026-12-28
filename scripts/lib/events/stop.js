@@ -25,7 +25,6 @@ function finishStatus(ctx, state, active) {
 }
 
 function onStop(ctx) {
-  if (ctx.input.stop_hook_active) return null;
   const state = loadState(ctx);
   const active = currentApproval(ctx, state);
   if (!active) {
@@ -43,6 +42,12 @@ function onStop(ctx) {
     return {
       systemMessage: `plan-first: ${active.plan} is finished. The security review passed and the full test command passed after the last code change. Code is locked again.`,
     };
+  }
+  // Claude is already continuing because of a Stop hook: never block again (no loops),
+  // but the check above still closes the plan if that continuation finished the work.
+  if (ctx.input.stop_hook_active) {
+    if (state._dirty) saveState(ctx, state);
+    return null;
   }
   const key = `${ctx.sessionId}:${ctx.input.prompt_id || 'turn'}`;
   if (state.remindedKey === key) {

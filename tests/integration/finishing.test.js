@@ -109,4 +109,20 @@ describe('finishing a plan', () => {
     P.write('docs/plans/2026-12-28-greeting.senior.md', 'VERDICT: READY\n');
     assert.match(P.say('approve plan').systemMessage, /Plan approved/);
   });
+
+  test('the plan closes when the work is finished during the reminded continuation (stop_hook_active)', () => {
+    // Found in a live run: Claude stops, is reminded the tests haven't passed, runs them, then stops again
+    // with stop_hook_active set. That second stop must close the plan (without ever blocking).
+    const P = makeProject();
+    const rel = approve(P);
+    P.post('Write', { file_path: P.abs('src/app.js'), content: 'x' });
+    P.run('subagent-stop', { agent_type: 'plan-first:security-reviewer', last_assistant_message: 'VERDICT: PASS' });
+    setMtime(P.write(rel.replace(/\.md$/, '.review.md'), 'VERDICT: PASS\n'), Date.now() + 5000);
+    assert.equal(P.run('stop', { prompt_id: 'turn' }).decision, 'block', 'first stop: tests not run yet');
+    P.post('Bash', { command: 'npm test' });
+    const r = P.run('stop', { prompt_id: 'turn', stop_hook_active: true });
+    assert.match(r.systemMessage, /is finished/);
+    assert.equal(P.state().finished[0].plan, rel);
+    assert.equal(P.run('stop', { prompt_id: 'turn', stop_hook_active: true }), null, 'never blocks while continuing');
+  });
 });
