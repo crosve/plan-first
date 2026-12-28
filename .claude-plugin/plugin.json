@@ -1,0 +1,13 @@
+{
+  "name": "plan-first",
+  "displayName": "Plan First",
+  "version": "0.2.0",
+  "description": "Turns vague requests into a plain-English plan, has it reviewed, and keeps code locked until you type `approve plan`. For people who use Claude Code without reading code.",
+  "author": {
+    "name": "plan-first"
+  },
+  "keywords": ["planning", "guardrail", "review", "security", "beginners", "approval"],
+  "engines": {
+    "claude-code": ">=2.1.295"
+  }
+}
