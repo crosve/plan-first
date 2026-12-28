@@ -119,4 +119,5 @@ module.exports = {
   classifyClaudeCli,
   hasWriteMethod,
   curlLocalRead,
+  ghApiIsRead,
 };

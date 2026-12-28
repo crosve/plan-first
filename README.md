@@ -191,13 +191,45 @@ skills/secure-feature/            OWASP Top 10 2025 (A01–A10): prevention and 
 agents/repo-explorer.md           reads the project and reports facts (read-only)
 agents/senior-swe.md              critiques plans (read-only)
 agents/security-reviewer.md       reviews changes against OWASP 2025 (read-only, plus read-only commands)
-tests/gate.test.js                automated tests for every lock rule and bypass attempts
+tests/unit/                       one test file per module in scripts/lib/ (same layout)
+tests/integration/                whole-hook behaviour: every lock rule and bypass attempt
+tests/helpers.js                  shared test helpers (throwaway projects, explain-on-failure)
+package.json                      dev scripts only (no dependencies)
 tests/manual-flow.sh              builds a throwaway project to try the whole flow by hand
 ```
 
 ## Development
 
+Nothing needs installing; Node.js 22.8 or newer runs everything.
+
 ```bash
-node --test tests/          # automated tests (no dependencies)
+npm test                    # all tests (same as: node --test tests/)
+npm run test:unit           # one file per module, e.g. tests/unit/shell/git.test.js
+npm run test:integration    # whole-hook behaviour
+npm run test:coverage       # fails if coverage drops below 97% lines, 93% branches, 97% functions
 claude plugin validate .    # checks the manifests, hooks, skills and agents
 ```
+
+**Finding where a failure comes from.**
+- A unit test's file name is the module under test: `tests/unit/shell/git.test.js` tests `scripts/lib/shell/git.js`.
+- When an integration test about a command or edit fails, the message explains how plan-first decided, for example:
+
+```
+git push --force should be blocked but was allowed
+
+How plan-first decided:
+  mode: building docs/plans/2026-12-28-greeting.md
+  command: git push --force
+    `git push --force` → shell/git.js (git push): outward (needs `approve push`)
+  decision: no objection (messages.js (uses `approve push`))
+```
+
+The same explanation is available by hand, without saving or running anything:
+
+```bash
+node scripts/gate.js explain "git push --force"      # or: npm run explain -- "git push --force"
+node scripts/gate.js explain --powershell "Remove-Item -Recurse build"
+```
+
+Set `CLAUDE_PLUGIN_DATA` to the plugin's data folder (for example
+`~/.claude/plugins/data/plan-first-plan-first-local`) to explain against the project's real lock state.

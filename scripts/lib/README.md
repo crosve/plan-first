@@ -32,6 +32,7 @@ gate.js ──> events/<event>.js ──> state.js     (load / save the signed l
 | `repo.js` | Read-only git queries against the project |
 | `mcp.js` | Classifying MCP tool calls |
 | `messages.js` | Messages shown to Claude when blocked, and the one-time grant check |
+| `explain.js` | Readable explanation of a decision: which module classified each part, and who decided |
 | `util.js` | Small helpers |
 | **shell/** | Understanding shell commands without running them |
 | `shell/tokenize.js` | Splits a command into simple commands, words, redirects and here-docs |
@@ -57,5 +58,12 @@ gate.js ──> events/<event>.js ──> state.js     (load / save the signed l
 - **The one require cycle is deliberate.** `shell/analyze.js` calls `shell/git.js` and `shell/prefixes.js`, and those call back into the analyser for nested commands. They load it lazily (see the comment at the top of each), so keep it that way.
 - **No dependencies outside Node.js itself.** The lock must work anywhere Node does.
 - **Fail closed.** When in doubt, a command counts as `build` (blocked while locked), not `read`.
-- **Every rule has a test** in `tests/gate.test.js`. Add one for each change, especially for bypass attempts.
-  - Run them with `node --test tests/`.
+- **Every rule has tests, in two places.**
+  - **Unit:** `tests/unit/` mirrors this folder, so `lib/shell/git.js` is tested by `tests/unit/shell/git.test.js`.
+  - **Integration:** `tests/integration/` checks whole-hook behaviour, including every bypass attempt.
+  - Add both for a new rule. Run `npm test`. `npm run test:coverage` fails if coverage drops below the floor.
+- **Say who decided.**
+  - Classifiers tag their result with `by` (the module) and `rule`, via `by()` in `shell/analyze.js`.
+  - Every `deny()` in `events/pre-tool.js` names its module.
+  - `explain.js` turns these into the lines shown by `node scripts/gate.js explain` and by failing tests.
+  - Keep new rules tagged. `tests/unit/explain.test.js` fails if a denial falls back to "unknown".

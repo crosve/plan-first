@@ -137,4 +137,5 @@ module.exports = {
   lastVerdict,
   testCommandProblem,
   currentApproval,
+  stripTicks,
 };

@@ -35,7 +35,7 @@ function scriptNameOk(s) {
   return TEST_SCRIPT_RE.test(s) && !/fix|write|update|snapshot|format(?!:?check)/i.test(s);
 }
 
-const TEST_SCRIPT_RE = /^(test|tests|unit|spec|lint|typecheck|type-check|types|check|tsc|e2e|(test|lint|typecheck|check|e2e|spec|unit)[:\-_.][\w:.\-]+)$/i;
+const TEST_SCRIPT_RE = /^((format|fmt|prettier)[:\-_.]check|test|tests|unit|spec|lint|typecheck|type-check|types|check|tsc|e2e|(test|lint|typecheck|check|e2e|spec|unit)[:\-_.][\w:.\-]+)$/i;
 
 const PM_BUILTINS = new Set(['install', 'i', 'add', 'remove', 'rm', 'uninstall', 'up', 'upgrade', 'update', 'run', 'exec', 'dlx', 'x', 'publish', 'audit', 'why', 'list', 'ls', 'info', 'view', 'init', 'create', 'link', 'unlink', 'pack', 'config', 'set', 'cache', 'outdated', 'import', 'patch', 'rebuild', 'prune', 'dedupe', 'store', 'workspace', 'workspaces', 'global', 'bin', 'node', 'version', 'login', 'logout', 'whoami', 'test', 't', 'start']);
 
@@ -250,4 +250,6 @@ module.exports = {
   testLike,
   auditOrInfoLike,
   packageScriptName,
+  unsafeTestArg,
+  scriptNameOk,
 };

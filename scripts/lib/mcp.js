@@ -5,8 +5,8 @@ const { destructiveSql, sqlIsReadOnly } = require('./shell/sql');
 
 const READ_VERBS = new Set(['get', 'list', 'read', 'search', 'fetch', 'find', 'describe', 'view', 'show', 'lookup', 'retrieve', 'query', 'count', 'check', 'inspect', 'explain', 'status', 'info', 'download', 'export', 'browse', 'preview', 'resolve', 'validate', 'analyze', 'summarize', 'select', 'ls', 'cat', 'diff', 'compare', 'estimate', 'whoami', 'me', 'scan', 'ping', 'health', 'metadata', 'stats', 'logs', 'log', 'history', 'guide']);
 
-const WRITE_WORDS = new Set(['create', 'update', 'delete', 'remove', 'write', 'edit', 'put', 'post', 'patch', 'set', 'add', 'insert', 'upsert', 'merge', 'push', 'commit', 'deploy', 'publish', 'send', 'run', 'execute', 'exec', 'apply', 'drop', 'reset', 'truncate', 'move', 'rename', 'upload', 'close', 'reopen', 'approve', 'dismiss', 'rerun', 'cancel', 'trigger', 'dispatch', 'fork', 'transfer', 'archive', 'lock', 'unlock', 'assign', 'label', 'comment', 'reply', 'review', 'restore', 'rollback', 'promote', 'redeploy', 'destroy', 'wipe', 'purge', 'migrate', 'mkdir', 'copy', 'replace', 'or']);
 
+const ALWAYS_VERBS = new Set(['create', 'update', 'delete', 'remove', 'write', 'edit', 'put', 'post', 'patch', 'set', 'add', 'insert', 'upsert', 'send', 'execute', 'exec', 'apply', 'drop', 'reset', 'truncate', 'move', 'rename', 'upload', 'approve', 'dismiss', 'rerun', 'cancel', 'trigger', 'dispatch', 'transfer', 'assign', 'destroy', 'wipe', 'purge', 'migrate', 'mkdir', 'copy', 'replace', 'or', 'and', 'publish', 'deploy', 'redeploy']);
 const DB_SERVER_RE = /postgres|supabase|sql|mysql|maria|mongo|redis|prisma|neon|planetscale|firebase|firestore|dynamo|database|(^|[_-])db($|[_-])|turso|\bd1\b|bigquery|snowflake|clickhouse|cockroach|cassandra|elastic|pinecone|qdrant|weaviate|airtable/i;
 
 const DEPLOY_SERVER_RE = /vercel|netlify|heroku|(^|[_-])fly($|[_-])|render|railway|aws|gcp|gcloud|azure|cloudflare|kubernetes|k8s|docker|terraform|deploy|pulumi|digitalocean|fastly|aptible|coolify/i;
@@ -51,7 +51,9 @@ function classifyMcp(toolName, input) {
   else if (cloud) kind = 'other';
   else kind = 'files'; // unknown servers (IDE, code tools...) may change code: treat them like file tools
 
-  let read = READ_VERBS.has(words[0]) && !words.some((w) => WRITE_WORDS.has(w));
+  // After a read verb, words like merge/commit/run/review are usually nouns (get_commit, list_merge_requests);
+  // only words that are always verbs turn the call into a write (get_or_create, list_and_delete).
+  let read = READ_VERBS.has(words[0]) && !words.slice(1).some((w) => ALWAYS_VERBS.has(w));
   if (kind === 'db' && sqlTool && sqlText) read = sqlIsReadOnly(sqlText);
   if (kind === 'db' && read && sqlText && !sqlIsReadOnly(sqlText)) read = false;
   if (kind === 'files' && FILES_TOOL_RE.test(tool)) read = false;

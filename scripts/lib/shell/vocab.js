@@ -61,7 +61,7 @@ function isLongPrefix(arg, full, min) {
   return k.startsWith('--') && k.length >= (min || 4) && full.startsWith(k);
 }
 
-const ARTIFACT_RE = /^(\.\/)?(coverage|dist|build|out|tmp|\.cache|\.next|\.nuxt|\.nyc_output|\.turbo|\.parcel-cache|reports?|test-results|playwright-report|\.pytest_cache|__pycache__|\.mypy_cache|\.ruff_cache|target|node_modules\/\.cache)(\/[\w.*-]*)*\/?$/;
+const ARTIFACT_RE = /^(?!.*(^|\/)\.\.(\/|$))(\.\/)?(coverage|dist|build|out|tmp|\.cache|\.next|\.nuxt|\.nyc_output|\.turbo|\.parcel-cache|reports?|test-results|playwright-report|\.pytest_cache|__pycache__|\.mypy_cache|\.ruff_cache|target|node_modules\/\.cache)(\/[\w.*-]*)*\/?$/;
 
 const KNOWN_GIT = new Set(
   ('stage send-pack subtree update-index status log show rev-parse ls-files ls-tree blame describe shortlog cat-file check-ignore grep whatchanged name-rev ' +

@@ -39,7 +39,7 @@ function classifyGit(args, opts, depth, res) {
   let sub = args[i] || '';
   if (sub === 'stage') sub = 'add';
   const rest = args.slice(i + 1);
-  const out = { cat: 'build', gitSub: sub, gitArgs: rest };
+  const out = { cat: 'build', gitSub: sub, gitArgs: rest, rule: `git ${sub || '(no subcommand)'}` };
   const flagHas = (re) => rest.some((a) => /^-[^-]/.test(a) && re.test(a.slice(1)));
   if (/\$|`|…/.test(sub)) return { cat: 'push', push: true, gitSub: sub, gitArgs: rest, dynamic: true };
   // `git -c x=y` can define aliases or run programs; treat it as an outward action.
@@ -230,4 +230,7 @@ function classifyGit(args, opts, depth, res) {
   }
 }
 
-module.exports = { classifyGit };
+module.exports = {
+  classifyGit,
+  gitPathLike,
+};

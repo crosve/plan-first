@@ -17,6 +17,7 @@ function tokenize(src, ps) {
   let seg = newSeg();
   let word = null;
   let pendingRedir = null;
+  let pendingFd = null;
   let error = null;
   let i = 0;
   const n = src.length;
@@ -30,11 +31,12 @@ function tokenize(src, ps) {
   function flushWord() {
     if (word === null) return;
     if (pendingRedir) {
-      seg.redirects.push({ op: pendingRedir, target: word });
+      seg.redirects.push({ op: pendingRedir, target: word, fd: pendingFd });
       if (pendingRedir === '<<' || pendingRedir === '<<-') {
         heredocQueue.push({ delim: word, strip: pendingRedir === '<<-', seg });
       }
       pendingRedir = null;
+      pendingFd = null;
     } else {
       seg.words.push(word);
     }
@@ -335,9 +337,11 @@ function tokenize(src, ps) {
         op = op === '>&' ? '&>' : '<';
       }
       pendingRedir = op;
+      pendingFd = fd;
       continue;
     }
-    if ((c === '(' || c === ')') && word === null) {
+    if (c === '(' || c === ')') {
+      // Like bash, parentheses always end the current word: `(git push)` is `git push`.
       endSeg(c);
       i++;
       continue;

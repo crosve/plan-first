@@ -69,8 +69,9 @@ function pushMsg(ctx, state) {
   );
 }
 
-function deny(reason) {
-  return { deny: reason };
+/** A "no", plus the module whose rule said no (shown by `explain` and failing tests). */
+function deny(reason, by) {
+  return { deny: reason, by: by || 'unknown' };
 }
 
 /** Grant the action only if every one-time permission it needs is present. */
@@ -79,8 +80,9 @@ function requireGrants(ctx, state, need) {
   const missing = [];
   if (risky.length && !riskyOk(ctx, state)) missing.push(riskyMsg(risky));
   if (need.push && !pushOk(ctx, state)) missing.push(pushMsg(ctx, state));
-  if (missing.length) return deny(missing.join('\n\n'));
-  return { consume: { risky: risky.length > 0, push: !!need.push } };
+  if (missing.length) return deny(missing.join('\n\n'), 'messages.js (one-time grants: `allow risky step` / `approve push`)');
+  const used = [risky.length ? '`allow risky step`' : null, need.push ? '`approve push`' : null].filter(Boolean);
+  return { consume: { risky: risky.length > 0, push: !!need.push }, by: used.length ? `messages.js (uses ${used.join(' and ')})` : null };
 }
 
 module.exports = {

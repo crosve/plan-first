@@ -205,4 +205,8 @@ function unwrapRunner(name, args, pathy, opts, depth, res) {
   return { name, args, pathy };
 }
 
-module.exports = { stripPrefixes, unwrapRunner };
+module.exports = {
+  stripPrefixes,
+  unwrapRunner,
+  skipRunnerFlags,
+};

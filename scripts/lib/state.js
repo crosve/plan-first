@@ -132,4 +132,5 @@ module.exports = {
   quickFixOk,
   riskyOk,
   pushOk,
+  freshState,
 };

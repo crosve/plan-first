@@ -133,4 +133,9 @@ function readGuard(name, args, opts) {
   }
 }
 
-module.exports = { readGuard };
+module.exports = {
+  readGuard,
+  sedReadOnly,
+  sedScriptSafe,
+  awkReadOnly,
+};

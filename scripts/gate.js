@@ -22,7 +22,7 @@
 const fs = require('fs');
 const { PHRASES, REQUIRED_SECTIONS } = require('./lib/constants');
 const { onPostTool, onSubagentStop } = require('./lib/events/post-tool');
-const { onPreTool } = require('./lib/events/pre-tool');
+const { explainPreTool, onPreTool } = require('./lib/events/pre-tool');
 const { onPrompt } = require('./lib/events/prompt');
 const { onSessionStart } = require('./lib/events/session-start');
 const { onStop } = require('./lib/events/stop');
@@ -58,6 +58,36 @@ function run(event, input, env, opts) {
   }
 }
 
+/**
+ * Explain how plan-first would decide a PreToolUse call, without saving
+ * anything. Returns { decision, by, reason, lines, text }.
+ */
+function explain(input, env, opts) {
+  input = input && typeof input === 'object' ? input : {};
+  const ctx = makeCtx(input, env || process.env, opts || {});
+  return explainPreTool(ctx);
+}
+
+const EXPLAIN_USAGE = `Usage: node scripts/gate.js explain [--powershell] "<command>"
+
+Shows how plan-first would treat a shell command in the current folder: which
+module classified each part, and which rule made the final decision. Nothing is
+run and nothing is saved. Set CLAUDE_PLUGIN_DATA to the plugin's data folder to
+see the real lock state (for example ~/.claude/plugins/data/plan-first-plan-first-local).`;
+
+function explainCli(argv) {
+  const ps = argv.includes('--powershell');
+  const command = argv.filter((a) => a !== '--powershell').join(' ');
+  if (!command || argv.includes('--help') || argv.includes('-h')) {
+    process.stdout.write(EXPLAIN_USAGE + '\n');
+    return 0;
+  }
+  const r = explain({ session_id: 'explain', cwd: process.cwd(), tool_name: ps ? 'PowerShell' : 'Bash', tool_input: { command } }, { ...process.env, CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR || process.cwd() });
+  process.stdout.write(r.text + '\n');
+  if (r.decision === 'deny') process.stdout.write(`\nWhat Claude would be told:\n${r.reason}\n`);
+  return 0;
+}
+
 function fail(event, msg) {
   if (event === 'pre-tool' || !event) {
     process.stderr.write(`plan-first: the lock could not check this action (${msg}), so it was blocked to be safe.\n`);
@@ -69,6 +99,7 @@ function fail(event, msg) {
 
 function main() {
   const event = process.argv[2] || '';
+  if (event === 'explain') process.exit(explainCli(process.argv.slice(3)));
   let raw = '';
   try {
     raw = fs.readFileSync(0, 'utf8');
@@ -97,6 +128,7 @@ if (require.main === module) main();
 
 module.exports = {
   run,
+  explain,
   tokenize,
   analyzeShell,
   classifyMcp,

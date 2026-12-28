@@ -3,7 +3,6 @@
 
 const { CAT_RANK, SAFE_TARGETS } = require('./vocab');
 
-/** Classify one simple command (already split into words). */
 /** Copy the outward / destructive / blocked flags of a nested command onto the whole command. */
 function absorb(res, info) {
   if (!info) return;
@@ -36,6 +35,7 @@ function mergeInto(res, sub) {
   sub.ops.forEach((o) => res.ops.add(o));
   res.nested = (res.nested || []).concat(sub.segments, sub.nested || []);
   if (sub.dynamic) res.dynamic = true;
+  res.notes.push(...(sub.notes || []));
 }
 
 function fileWrites(a) {
