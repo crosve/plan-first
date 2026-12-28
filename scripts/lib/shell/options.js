@@ -6,7 +6,7 @@ const path = require('path');
 const { git } = require('../repo');
 
 function shellOpts(ctx, ps) {
-  let scriptsCache;
+  const scriptsCache = new Map();
   return {
     ps,
     ctx,
@@ -15,15 +15,19 @@ function shellOpts(ctx, ps) {
       const out = git(ctx, ['config', '--get', `alias.${sub}`]);
       return out ? out.trim() : null;
     },
-    pkgScripts() {
-      if (scriptsCache === undefined) {
+    /** package.json scripts of the folder a command runs in (the project root unless it `cd`s). */
+    pkgScripts(dir) {
+      const d = dir || ctx.projectDir;
+      if (!scriptsCache.has(d)) {
+        let scripts = {};
         try {
-          scriptsCache = JSON.parse(fs.readFileSync(path.join(ctx.projectDir, 'package.json'), 'utf8')).scripts || {};
+          scripts = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).scripts || {};
         } catch (_) {
-          scriptsCache = {};
+          scripts = {};
         }
+        scriptsCache.set(d, scripts);
       }
-      return scriptsCache;
+      return scriptsCache.get(d);
     },
   };
 }

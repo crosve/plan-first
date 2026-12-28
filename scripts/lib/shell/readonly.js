@@ -1,6 +1,7 @@
 'use strict';
 /** Extra checks for commands that are read-only only with some flags (sed, awk, sort, tee...). */
 
+const path = require('path');
 const { isPlanDirTarget, isPlanDocTarget, isTmpTarget } = require('../paths');
 const { DANGEROUS_ENV_RE, SAFE_ENV_RE, assignName, safeAssign } = require('./vocab');
 
@@ -80,17 +81,31 @@ function awkReadOnly(args) {
 function readGuard(name, args, opts) {
   const nonflags = args.filter((a) => !a.startsWith('-'));
   const ctx = opts && opts.ctx;
+  // After a `cd`, relative paths are relative to the new folder (or unknown).
+  const known = !(opts && opts.cwdMoved && !opts.cwd);
+  const at = (f) => (opts && opts.cwdMoved && opts.cwd ? path.resolve(opts.cwd, f) : f);
   switch (name) {
     case 'sed':
       return sedReadOnly(args);
     case 'sort':
-      return !args.some((a) => a === '-o' || (/^-[a-zA-Z]*o/.test(a) && !a.startsWith('--')) || a.startsWith('--output'));
+      return !args.some((a) => a === '-o' || (/^-[a-zA-Z]*o/.test(a) && !a.startsWith('--')) || a.startsWith('--output') || a.startsWith('--compress-program'));
     case 'uniq':
       return args.filter((a) => !a.startsWith('-') || a === '-').length <= 1;
     case 'xxd':
       return !args.some((a) => a === '-r' || a === '-revert') && nonflags.length <= 1;
     case 'rg':
-      return !args.some((a) => a === '--pre' || a.startsWith('--pre='));
+      return !args.some((a) => a === '--pre' || a.startsWith('--pre=') || a.startsWith('--hostname-bin'));
+    case 'ag':
+    case 'ack':
+    case 'bat':
+      return !args.some((a) => a.startsWith('--pager'));
+    case 'less':
+    case 'more':
+      return !args.some((a) => /^-[a-zA-Z]*[oO]/.test(a) || /^--(log-file|LOG-FILE|lesskey)/.test(a) || a.startsWith('+'));
+    case 'history':
+      return args.every((a) => /^\d+$/.test(a));
+    case 'hash':
+      return !args.some((a) => /^-[a-zA-Z]*p/.test(a));
     case 'fd':
     case 'fdfind':
       return !args.some((a) => ['-x', '--exec', '-X', '--exec-batch'].includes(a));
@@ -123,9 +138,9 @@ function readGuard(name, args, opts) {
     case '.':
       return args.length >= 1 && /^(\.\/)?(\.?venv|env|virtualenv)\/bin\/activate(\.(fish|csh))?$/.test(args[0]);
     case 'tee':
-      return !!ctx && nonflags.every((f) => !/\$|`|…|[*?]/.test(f) && (isPlanDocTarget(ctx, f) || isTmpTarget(ctx, f)));
+      return !!ctx && known && nonflags.every((f) => !/\$|`|…|[*?]/.test(f) && (isPlanDocTarget(ctx, at(f)) || isTmpTarget(ctx, at(f))));
     case 'mkdir':
-      return !!ctx && nonflags.length > 0 && nonflags.every((f) => isPlanDirTarget(ctx, f));
+      return !!ctx && known && nonflags.length > 0 && nonflags.every((f) => isPlanDirTarget(ctx, at(f)));
     case 'find':
       return !args.some((a) => ['-delete', '-exec', '-execdir', '-ok', '-okdir', '-fprint', '-fprint0', '-fprintf', '-fls'].includes(a));
     default:

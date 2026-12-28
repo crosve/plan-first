@@ -27,4 +27,12 @@ describe('shell/options.js', () => {
     assert.equal(o.pkgScripts().test, 'node --test', 'cached');
     assert.deepEqual(shellOpts(ctxFor(P), false).pkgScripts(), {});
   });
+
+  test('package.json scripts are read from the folder a command runs in', () => {
+    const P = makeProject({ files: { 'api/package.json': JSON.stringify({ scripts: { test: 'jest' } }) } });
+    const o = shellOpts(ctxFor(P), false);
+    assert.equal(o.pkgScripts().test, 'node --test');
+    assert.equal(o.pkgScripts(P.abs('api')).test, 'jest');
+    assert.deepEqual(o.pkgScripts(P.abs('nowhere')), {});
+  });
 });

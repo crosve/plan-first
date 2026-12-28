@@ -21,7 +21,7 @@ describe('state.js', () => {
     assert.equal(ctx.agentType, 'x:senior-swe');
     assert.ok(ctx.tmpDirs.length >= 1);
     const fallback = makeCtx({}, { HOME: os.homedir() }, {});
-    assert.match(fallback.dataDir, /plugins\/data\/plan-first$/);
+    assert.match(fallback.dataDir, /plugins[\\/]data[\\/]plan-first$/);
   });
 
   test('state is signed: it round-trips, and any edit makes it count as missing (locked)', () => {

@@ -15,7 +15,8 @@ describe('util.js', () => {
     fs.mkdirSync(path.join(dir, 'real'));
     fs.symlinkSync(path.join(dir, 'real'), path.join(dir, 'link'));
     assert.equal(realish(path.join(dir, 'link', 'new.txt')), path.join(dir, 'real', 'new.txt'));
-    assert.equal(realish('/'), '/');
+    const root = path.parse(path.resolve('/')).root;
+    assert.equal(realish(root), root);
   });
 
   test('isInside is not fooled by similar names or ..', () => {

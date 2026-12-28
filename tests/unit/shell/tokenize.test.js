@@ -88,4 +88,21 @@ describe('shell/tokenize.js', () => {
     assert.deepEqual(words('Write-Output "a`"b"', true), [['Write-Output', 'a"b']]);
     assert.deepEqual(tokenize('echo $(Get-Date)', true).substs, ['Get-Date']);
   });
+
+  test('brace expansion works like bash (and only on unquoted braces)', () => {
+    assert.deepEqual(words('git {push,}'), [['git', 'push']]);
+    assert.deepEqual(words('{git,push} x'), [['git', 'push', 'x']]);
+    assert.deepEqual(words('mkdir -p src/{a,b/{c,d}}'), [['mkdir', '-p', 'src/a', 'src/b/c', 'src/b/d']]);
+    assert.deepEqual(words('cp f{,.bak}'), [['cp', 'f', 'f.bak']]);
+    assert.deepEqual(words('echo {1..3} {c..a} {0..10..5}'), [['echo', '1', '2', '3', 'c', 'b', 'a', '0', '5', '10']]);
+    assert.deepEqual(words('echo "{a,b}" \\{a,b\\} ${HOME} {} {x} {a..b..c}'), [['echo', '{a,b}', '{a,b}', '${HOME}', '{}', '{x}', '{a..b..c}']]);
+    assert.deepEqual(words('echo {1..99999}')[0].length, 2, 'too many results: kept as written');
+    assert.match(tokenize('echo > {a,b}').error, /several files/);
+    assert.deepEqual(words('echo {a,b}', true), [['echo', '{a,b}']], 'PowerShell has no brace expansion');
+  });
+
+  test('unquoted wildcards are marked', () => {
+    const t = tokenize('git pus? *.js "*.md" a[bc] [ x ]');
+    assert.deepEqual([...t.segments[0].globWords].sort(), ['*.js', 'a[bc]', 'pus?']);
+  });
 });

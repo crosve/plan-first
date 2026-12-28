@@ -58,4 +58,23 @@ describe('shell/readonly.js', () => {
     assert.ok(!readGuard('mkdir', ['src/new'], opts));
     assert.ok(!readGuard('mkdir', [], opts));
   });
+
+  test('viewer and helper flags that write files or run programs', () => {
+    const g = (name, ...args) => readGuard(name, args, {});
+    assert.ok(g('history') && g('history', '10') && !g('history', '-w', 'f') && !g('history', '-c'));
+    assert.ok(g('hash') && !g('hash', '-p', '/tmp/x', 'ls'));
+    assert.ok(g('less', 'f') && !g('less', '-o', 'f') && !g('less', '-Of') && !g('less', '--log-file=f') && !g('less', '+!cmd', 'f') && !g('more', '-o', 'f'));
+    assert.ok(g('sort', 'f') && !g('sort', '--compress-program=sh', 'f'));
+    assert.ok(g('rg', 'x') && !g('rg', '--hostname-bin=sh', 'x'));
+    assert.ok(g('bat', 'f') && !g('bat', '--pager=sh', 'f') && !g('ag', '--pager', 'sh', 'x') && !g('ack', '--pager=sh', 'x'));
+  });
+
+  test('tee and mkdir after a cd: paths are judged from the new folder', () => {
+    const P = makeProject();
+    const ctx = ctxFor(P);
+    assert.ok(readGuard('tee', ['../docs/plans/2026-01-01-x.md'], { ctx, cwdMoved: true, cwd: P.abs('src') }));
+    assert.ok(!readGuard('tee', ['docs/plans/2026-01-01-x.md'], { ctx, cwdMoved: true, cwd: P.abs('src') }));
+    assert.ok(!readGuard('tee', ['x.md'], { ctx, cwdMoved: true, cwd: null }));
+    assert.ok(!readGuard('mkdir', ['docs'], { ctx, cwdMoved: true, cwd: null }));
+  });
 });

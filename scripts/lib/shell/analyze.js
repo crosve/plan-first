@@ -12,7 +12,13 @@ const { destructiveSql, scanSqlFiles, sqlFilesFromWords } = require('./sql');
 const { PM_BUILTINS, auditOrInfoLike, hasFixFlag, packageScriptName, testLike } = require('./tests');
 const { tokenize } = require('./tokenize');
 const { ARTIFACT_RE, CAT_RANK, DANGEROUS_ENV_RE, DB_CLIENTS, DOWNLOADERS, OUTPUT_REDIRS, PS_SHELLS, READ_CMDS, SHELLS, SINKS, isLongPrefix, nameOf } = require('./vocab');
-const { uniq } = require('../util');
+const { isInside, uniq } = require('../util');
+const path = require('path');
+
+/** Commands that change the shell's folder for the rest of the command. */
+const CD_CMDS = new Set(['cd', 'pushd', 'popd', 'chdir', 'set-location', 'sl', 'push-location', 'pop-location']);
+/** Tools whose first arguments decide what they do: a wildcard there could turn into anything. */
+const SUBCOMMAND_TOOLS = new Set(['git', 'gh', 'glab', 'npm', 'npx', 'pnpm', 'yarn', 'bun', 'cargo', 'docker', 'podman', 'kubectl', 'helm', 'terraform', 'tofu', 'pulumi', 'vercel', 'netlify', 'fly', 'flyctl', 'heroku', 'firebase', 'wrangler', 'supabase', 'aws', 'gcloud', 'az', 'gsutil', 'cdk', 'sam', 'eas', 'vsce', 'dart', 'flutter', 'gem', 'twine', 'poetry', 'uv', 'deno', 'pod', 'railway', 'claude', 'python', 'python3', 'php', 'rails', 'rake', 'prisma', 'make']);
 
 /**
  * Record which module (and which rule) classified a command. This is what
@@ -23,6 +29,20 @@ function by(module, info, rule) {
   if (!info.by) info.by = module;
   if (rule && !info.rule) info.rule = rule;
   return info;
+}
+
+const VALUE_FLAGS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '-R', '--repo', '--hostname', '--prefix', '-w', '--workspace', '--filter', '-p', '--project', '--profile', '--region', '--context', '-n', '--namespace']);
+
+/** The word in subcommand position (`push` in `git -C dir push`). */
+function subcommandWord(args) {
+  for (let i = 0; i < args.length; i++) {
+    if (VALUE_FLAGS.has(args[i])) {
+      i++;
+      continue;
+    }
+    if (!args[i].startsWith('-')) return args[i];
+  }
+  return null;
 }
 
 /** Classify one simple command (already split into words). */
@@ -41,6 +61,11 @@ function classifyWords(words, opts, depth, res) {
     return by('shell/vocab.js', { cat: risky ? 'build' : innerCat, name: '' }, risky ? 'sets a variable that changes what later commands run' : 'only sets variables');
   }
   if (/\$|`|…/.test(w[0])) return by('shell/analyze.js', { cat: 'build', name: w[0], dynamic: true }, 'command name comes from a variable or $( )');
+  const globs = opts.globWords;
+  if (globs && globs.has(w[0])) return by('shell/analyze.js', { cat: 'build', name: w[0], dynamic: true }, 'command name is a wildcard pattern');
+  if (globs && SUBCOMMAND_TOOLS.has(nameOf(w[0]).name) && globs.has(subcommandWord(w.slice(1)))) {
+    return by('shell/analyze.js', { cat: 'build', name: nameOf(w[0]).name, dynamic: true }, 'a wildcard where the subcommand goes');
+  }
   const first = nameOf(w[0]);
   const un = unwrapRunner(first.name, w.slice(1), first.pathy, opts, depth, res);
   const info = classifyCore(un.name, un.args, opts, depth, res);
@@ -54,6 +79,13 @@ function classifyWords(words, opts, depth, res) {
   if (pre.envRisk && (info.cat === 'read' || info.cat === 'test')) {
     info.cat = 'build';
     info.notes.push('shell/prefixes.js: an environment variable in front of it could change what runs');
+  }
+  if (opts.cwdMoved && (info.cat === 'test' || (info.cat === 'read' && ['source', '.'].includes(un.name)))) {
+    const inside = opts.cwd && opts.ctx && isInside(opts.cwd, opts.ctx.projectDir);
+    if (!inside) {
+      info.cat = 'build';
+      info.notes.push("shell/analyze.js: runs after `cd` out of the project, where its config and scripts could be anything");
+    }
   }
   if (CAT_RANK[innerCat] > CAT_RANK[info.cat]) info.cat = innerCat;
   if (SINKS.has(un.name)) info.sink = true;
@@ -157,8 +189,8 @@ function classifyCore(name, args, opts, depth, res) {
 
   // Package scripts: look inside `npm run x` / `yarn x` and judge them by what they run.
   const script = packageScriptName(name, args);
-  if (script && opts.pkgScripts) {
-    const scripts = opts.pkgScripts() || {};
+  if (script && opts.pkgScripts && !(opts.cwdMoved && !opts.cwd)) {
+    const scripts = opts.pkgScripts(opts.cwd) || {};
     const bodies = [scripts[`pre${script}`], scripts[script], scripts[`post${script}`]].filter((x) => typeof x === 'string');
     if (bodies.length) {
       const si = analyzeShell(bodies.join('\n'), { ...opts, ps: false, inScript: true }, depth + 1);
@@ -250,19 +282,35 @@ function analyzeShell(cmd, opts, depth) {
   t.ops.forEach((o) => res.ops.add(o));
   if (t.substs.length) res.subst = true;
 
+  // Follow `cd` so relative paths, package scripts and test configs are judged in the right folder.
+  const baseCwd = opts.cwd || process.cwd();
+  let vcwd = baseCwd;
   const infos = t.segments.map((seg) => {
-    const info = classifyWords(seg.words, opts, depth, res);
+    const o = { ...opts, globWords: seg.globWords };
+    if (vcwd !== baseCwd) {
+      o.cwd = vcwd;
+      o.cwdMoved = true;
+    }
+    const sw = stripPrefixes(seg.words).words;
+    const cdName = sw.length ? nameOf(sw[0]).name : '';
+    if (CD_CMDS.has(cdName)) {
+      const target = sw.slice(1).find((a) => !a.startsWith('-'));
+      if (['popd', 'pop-location'].includes(cdName) || !target || target === '-' || /^~|\$|`|…|[*?[]/.test(target) || vcwd === null) vcwd = null;
+      else vcwd = path.resolve(vcwd, target);
+    }
+    const info = classifyWords(seg.words, o, depth, res);
     info.seg = seg;
     info.depth = depth;
     absorb(res, info);
     for (const r of seg.redirects) {
       if (OUTPUT_REDIRS.has(r.op) || r.op === '<>') {
-        if (String(r.target).startsWith('&')) continue;
-        if (/\$|`|…|[*?]/.test(String(r.target))) {
+        const tgt = String(r.target);
+        if (tgt.startsWith('&')) continue;
+        if (/\$|`|…|[*?]/.test(tgt) || (o.cwdMoved && !o.cwd && !path.isAbsolute(tgt))) {
           res.dynamicWrite = true;
-          note('shell/analyze.js', `writes to a path built from a variable or wildcard (${r.target})`);
+          note('shell/analyze.js', `writes to a path plan-first can't pin down (${tgt})`);
         }
-        res.writeTargets.push(r.target);
+        res.writeTargets.push(o.cwdMoved && o.cwd && !path.isAbsolute(tgt) ? path.resolve(o.cwd, tgt) : tgt);
       }
     }
     return info;
@@ -302,14 +350,19 @@ function analyzeShell(cmd, opts, depth) {
       scanSqlFiles(files, opts, res);
     }
   }
+  if (infos.some((x) => x.downloader) && infos.some((x) => ['iex', 'invoke-expression'].includes(x.name))) {
+    res.risky.push('running a downloaded script runs code from the internet');
+    note('shell/analyze.js', 'a download is passed to Invoke-Expression');
+  }
   // A download saved to a file and then run in the same command.
   const downloaded = new Set();
-  const normF = (f) => String(f).replace(/^\.\//, '');
+  const normF = (f) => String(f).replace(/^\.[\\/]/, '');
   for (const x of infos) {
     if (!x.downloader) continue;
     const w = x.seg.words;
     w.forEach((a, k) => {
-      if (['-o', '--output', '-O', '--output-document'].includes(a) && w[k + 1]) downloaded.add(normF(w[k + 1]));
+      const isOut = ['-o', '--output', '-O', '--output-document'].includes(a) || a.toLowerCase() === '-outfile';
+      if (isOut && w[k + 1]) downloaded.add(normF(w[k + 1]));
       const m = /^--(output|output-document)=(.+)$/.exec(a);
       if (m) downloaded.add(normF(m[2]));
     });

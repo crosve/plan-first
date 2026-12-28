@@ -14,6 +14,7 @@ const GIT_DANGER_ARG_RE = /^--(output|upload-pack|receive-pack|exec|open-files-i
 const GIT_DANGER_KEY_RE = /^(alias\.|core\.|clean\.|receive\.|push\.|remote\.|url\.|credential\.|include\.|includeif\.|filter\.|diff\.|merge\.|gpg\.|uploadpack\.|transfer\.|protocol\.|sequence\.|sendemail\.|submodule\.|lfs\.|init\.|commit\.|rebase\.|pager\.|interactive\.|browser\.|web\.|instaweb\.|guitool\.|difftool\.|mergetool\.)/i;
 
 function gitPathLike(p, opts) {
+  if (opts.cwdMoved && !opts.cwd) return true; // unknown folder: assume it could be a file
   if (['.', './', ':/', ':(top)', '*'].includes(p) || /[*?]/.test(p) || p.startsWith(':(')) return true;
   try {
     return fs.existsSync(path.resolve(opts.cwd || process.cwd(), p));
