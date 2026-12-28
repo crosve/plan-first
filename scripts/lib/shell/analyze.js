@@ -1,0 +1,301 @@
+'use strict';
+/** The shell analyser: classifies every part of a command, including nested $( ), bash -c, eval, package scripts and git aliases. */
+
+const { classifyClaudeCli, classifyGh, curlLocalRead, hasWriteMethod } = require('./cli');
+const { classifyGit } = require('./git');
+const { containerInner, dbResetReason, infraLike, infraReadLike } = require('./infra');
+const { classifyPs } = require('./powershell');
+const { stripPrefixes, unwrapRunner } = require('./prefixes');
+const { readGuard } = require('./readonly');
+const { absorb, fileWrites, mergeInto, worstCat } = require('./result');
+const { destructiveSql, scanSqlFiles, sqlFilesFromWords } = require('./sql');
+const { PM_BUILTINS, auditOrInfoLike, hasFixFlag, packageScriptName, testLike } = require('./tests');
+const { tokenize } = require('./tokenize');
+const { ARTIFACT_RE, CAT_RANK, DANGEROUS_ENV_RE, DB_CLIENTS, DOWNLOADERS, OUTPUT_REDIRS, PS_SHELLS, READ_CMDS, SHELLS, SINKS, isLongPrefix, nameOf } = require('./vocab');
+const { uniq } = require('../util');
+
+/** Classify one simple command (already split into words). */
+function classifyWords(words, opts, depth, res) {
+  const pre = stripPrefixes(words);
+  let innerCat = 'read';
+  if (pre.inner !== null && pre.inner !== undefined) {
+    const sub = analyzeShell(pre.inner, opts, depth + 1);
+    mergeInto(res, sub);
+    innerCat = worstCat(sub);
+  }
+  const w = pre.words;
+  if (!w.length) {
+    // Only assignments: harmless, unless they change what later commands run.
+    const risky = pre.assigned.some((n) => DANGEROUS_ENV_RE.test(n));
+    return { cat: risky ? 'build' : innerCat, name: '' };
+  }
+  if (/\$|`|…/.test(w[0])) return { cat: 'build', name: w[0], dynamic: true };
+  const first = nameOf(w[0]);
+  const un = unwrapRunner(first.name, w.slice(1), first.pathy, opts, depth, res);
+  const info = classifyCore(un.name, un.args, opts, depth, res);
+  info.name = un.name;
+  if (un.pathy && info.cat === 'read') info.cat = 'build';
+  if (pre.envRisk && (info.cat === 'read' || info.cat === 'test')) info.cat = 'build';
+  if (CAT_RANK[innerCat] > CAT_RANK[info.cat]) info.cat = innerCat;
+  if (SINKS.has(un.name)) info.sink = true;
+  return info;
+}
+
+function classifyCore(name, args, opts, depth, res) {
+  const ps = !!opts.ps;
+  if (SHELLS.has(name)) {
+    const ci = args.findIndex((a) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a));
+    if (ci >= 0 && ci + 1 < args.length) {
+      const sub = analyzeShell(args[ci + 1], { ...opts, ps: false }, depth + 1);
+      mergeInto(res, sub);
+      return { cat: worstCat(sub) };
+    }
+    return { cat: 'build' };
+  }
+  if (PS_SHELLS.has(name)) {
+    const ci = args.findIndex((a) => /^-(c|command|e|ec|enc|encodedcommand)$/i.test(a));
+    if (ci >= 0 && /^-(e|ec|enc|encodedcommand)$/i.test(args[ci])) return { cat: 'build', dynamic: true };
+    if (ci >= 0) {
+      const sub = analyzeShell(args.slice(ci + 1).join(' '), { ...opts, ps: true }, depth + 1);
+      mergeInto(res, sub);
+      return { cat: worstCat(sub) };
+    }
+    return { cat: 'build' };
+  }
+  if (name === 'cmd' && args.some((a) => /^\/[ck]$/i.test(a))) {
+    const k = args.findIndex((a) => /^\/[ck]$/i.test(a));
+    const sub = analyzeShell(args.slice(k + 1).join(' '), { ...opts, ps: true }, depth + 1);
+    mergeInto(res, sub);
+    return { cat: CAT_RANK[worstCat(sub)] < CAT_RANK.build ? 'build' : worstCat(sub) };
+  }
+  if (name === 'eval' || (ps && (name === 'invoke-expression' || name === 'iex'))) {
+    if (!args.length) return { cat: 'build' };
+    const sub = analyzeShell(args.join(' '), opts, depth + 1);
+    mergeInto(res, sub);
+    return { cat: worstCat(sub) };
+  }
+  if (ps && ['start-process', 'saps', 'start'].includes(name)) {
+    let file = null;
+    let argl = '';
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (/^-(filepath|fi|f)$/i.test(a)) {
+        file = args[++i];
+        continue;
+      }
+      if (/^-(argumentlist|args|a)$/i.test(a)) {
+        argl = args[++i] || '';
+        continue;
+      }
+      if (a.startsWith('-')) {
+        if (/^-(verb|workingdirectory|wo|redirectstandard\w*|windowstyle|credential)$/i.test(a)) i++;
+        continue;
+      }
+      if (file === null) file = a;
+      else if (!argl) argl = a;
+    }
+    if (!file) return { cat: 'build' };
+    const sub = analyzeShell(`${file} ${argl.replace(/,/g, ' ')}`, opts, depth + 1);
+    mergeInto(res, sub);
+    return { cat: CAT_RANK[worstCat(sub)] < CAT_RANK.build ? 'build' : worstCat(sub) };
+  }
+  if (name === 'osascript' && args.length) {
+    return { cat: 'build', blockedWhy: "plan-first: osascript (AppleScript) can run any command, so plan-first can't check it and blocks it. Run the command directly instead." };
+  }
+  if (name === 'alias') {
+    for (const a of args) {
+      const eq = a.indexOf('=');
+      if (eq > 0) mergeInto(res, analyzeShell(a.slice(eq + 1), opts, depth + 1));
+    }
+    return { cat: 'read' };
+  }
+  if (ps) {
+    const p = classifyPs(name, args);
+    if (p) return p;
+  }
+  if (name === 'git') return classifyGit(args, opts, depth, res);
+  if (name === 'gh') return classifyGh(args);
+  if (name === 'claude') return classifyClaudeCli(args);
+
+  const inner = containerInner(name, args);
+  if (inner) {
+    if (inner.length) {
+      const ii = classifyWords(inner, opts, depth + 1, res);
+      absorb(res, ii);
+      if (ii.db) {
+        const why = destructiveSql(inner.join(' '));
+        if (why) res.risky.push(why);
+      }
+    }
+    return { cat: 'build' };
+  }
+
+  const reset = dbResetReason(name, args);
+  if (reset) return { cat: 'build', risky: reset };
+  if (infraReadLike(name, args)) return { cat: 'read' };
+  const infra = infraLike(name, args);
+  if (infra) return { cat: infra.push ? 'push' : 'build', push: !!infra.push, risky: infra.risky || null };
+
+  // Package scripts: look inside `npm run x` / `yarn x` and judge them by what they run.
+  const script = packageScriptName(name, args);
+  if (script && opts.pkgScripts) {
+    const scripts = opts.pkgScripts() || {};
+    const bodies = [scripts[`pre${script}`], scripts[script], scripts[`post${script}`]].filter((x) => typeof x === 'string');
+    if (bodies.length) {
+      const si = analyzeShell(bodies.join('\n'), { ...opts, ps: false, inScript: true }, depth + 1);
+      res.risky.push(...si.risky);
+      if (si.push) res.push = true;
+      if (si.protectedHit) res.protectedHit = true;
+      res.blocked.push(...si.blocked);
+      const worst = worstCat(si);
+      const testy = (worst === 'read' || worst === 'test') && !si.dynamic && !si.parseError && !fileWrites(si).length;
+      return { cat: testy && !hasFixFlag(args) && !args.includes('-u') ? 'test' : 'build' };
+    }
+  }
+
+  if (['rm', 'unlink', 'trash', 'shred', 'rimraf'].includes(name) || (name === 'shx' && args[0] === 'rm')) {
+    if (name === 'shred') return { cat: 'build', risky: 'shred destroys file contents for good' };
+    const a2 = name === 'shx' ? args.slice(1) : args;
+    const recursive = name === 'rimraf' || a2.some((a) => isLongPrefix(a, '--recursive') || (/^-[^-]/.test(a) && /[rR]/.test(a)));
+    if (recursive) {
+      const targets = a2.filter((a) => !a.startsWith('-'));
+      // Deleting build output (dist, coverage...) is routine and can be regenerated.
+      if (targets.length && targets.every((t) => ARTIFACT_RE.test(t))) return { cat: opts.inScript ? 'test' : 'build' };
+      return { cat: 'build', risky: 'rm -r permanently deletes folders and everything in them' };
+    }
+    return { cat: 'build' };
+  }
+  if (name === 'find') {
+    if (args.includes('-delete')) return { cat: 'build', risky: 'find -delete permanently deletes every file it matches' };
+    const ei = args.findIndex((a) => ['-exec', '-execdir', '-ok', '-okdir'].includes(a));
+    if (ei >= 0) {
+      let end = args.findIndex((a, k) => k > ei && (a === ';' || a === '+'));
+      if (end < 0) end = args.length;
+      const innerInfo = classifyWords(args.slice(ei + 1, end), opts, depth + 1, res);
+      absorb(res, innerInfo);
+      if (innerInfo.risky) return { cat: 'build' };
+      if (['rm', 'unlink', 'shred', 'remove-item', 'rimraf'].includes(innerInfo.name)) return { cat: 'build', risky: 'find -exec rm deletes every file it matches' };
+      return { cat: innerInfo.cat === 'read' && readGuard('find', args.slice(0, ei).concat(args.slice(end + 1)), opts) ? 'read' : 'build' };
+    }
+    return { cat: readGuard('find', args, opts) ? 'read' : 'build' };
+  }
+  if (name === 'dd' && args.some((a) => a.startsWith('of='))) return { cat: 'build', risky: 'dd overwrites raw disk or file data' };
+  if (/^mkfs/.test(name) || ['wipefs', 'fdisk', 'sfdisk', 'parted'].includes(name)) return { cat: 'build', risky: `${name} erases a disk` };
+  if (name === 'diskutil' && args.some((a) => /^(erase|partition|zero|secureErase|reformat)/i.test(a))) return { cat: 'build', risky: 'diskutil erase wipes a disk' };
+  if (DOWNLOADERS.has(name)) {
+    const toCodeHost = /(github\.com|gitlab\.com|bitbucket\.org)/i.test(args.join(' '));
+    const unknownHost = args.some((a) => /\$|`|…/.test(a));
+    const write = hasWriteMethod(name, args);
+    if (write && (toCodeHost || unknownHost)) return { cat: 'push', push: true, downloader: true };
+    if (!write && curlLocalRead(name, args)) return { cat: 'read' };
+    return { cat: 'build', downloader: true };
+  }
+  if (DB_CLIENTS.has(name) || (name === 'wrangler' && args.includes('execute')) || (name === 'prisma' && args.includes('execute'))) {
+    return { cat: 'build', db: true };
+  }
+  if (auditOrInfoLike(name, args)) return { cat: 'read' };
+  if (testLike(name, args)) return { cat: 'test' };
+  // `yarn <bin>` / `pnpm <bin>` run a project tool: check the tool itself.
+  if (['yarn', 'pnpm'].includes(name) && args[0] && !args[0].startsWith('-') && !PM_BUILTINS.has(args[0])) {
+    const innerInfo = classifyWords(args, opts, depth + 1, res);
+    return { ...innerInfo, cat: innerInfo.cat === 'read' ? 'build' : innerInfo.cat };
+  }
+  if (READ_CMDS.has(name)) return { cat: readGuard(name, args, opts) ? 'read' : 'build' };
+  return { cat: 'build' };
+}
+
+/**
+ * Analyse a whole shell command. Returns its segments with a category each
+ * (read, test, git-local, build, push), plus everything risky, outward or
+ * protected that was found anywhere in it, including inside $( ), bash -c,
+ * eval, package scripts, containers and git aliases.
+ */
+function analyzeShell(cmd, opts, depth) {
+  opts = opts || {};
+  depth = depth || 0;
+  const res = { segments: [], nested: [], risky: [], push: false, subst: false, parseError: null, writeTargets: [], protectedHit: false, ops: new Set(), dynamic: false, dynamicWrite: false, blocked: [] };
+  if (depth > 6) {
+    res.parseError = 'the command is nested too deeply to check';
+    return res;
+  }
+  const t = tokenize(cmd, !!opts.ps);
+  if (t.error) res.parseError = t.error;
+  t.ops.forEach((o) => res.ops.add(o));
+  if (t.substs.length) res.subst = true;
+
+  const infos = t.segments.map((seg) => {
+    const info = classifyWords(seg.words, opts, depth, res);
+    info.seg = seg;
+    absorb(res, info);
+    for (const r of seg.redirects) {
+      if (OUTPUT_REDIRS.has(r.op) || r.op === '<>') {
+        if (String(r.target).startsWith('&')) continue;
+        if (/\$|`|…|[*?]/.test(String(r.target))) res.dynamicWrite = true;
+        res.writeTargets.push(r.target);
+      }
+    }
+    return info;
+  });
+  res.segments = infos;
+
+  // Pipelines: a download piped into a shell, SQL piped into a database client.
+  const groups = [];
+  let group = [];
+  t.segments.forEach((seg, k) => {
+    group.push(infos[k]);
+    if (seg.after !== '|' && seg.after !== '|&') {
+      groups.push(group);
+      group = [];
+    }
+  });
+  if (group.length) groups.push(group);
+  for (const g of groups) {
+    const dl = g.findIndex((x) => x.downloader);
+    if (dl >= 0 && g.slice(dl + 1).some((x) => x.sink)) res.risky.push('piping a download straight into a shell runs code from the internet');
+    if (g.some((x) => x.db)) {
+      const text = g.map((x) => x.seg.words.join(' ') + '\n' + x.seg.heredocs.join('\n') + '\n' + x.seg.redirects.filter((r) => r.op === '<<<').map((r) => r.target).join('\n')).join('\n');
+      const why = destructiveSql(text);
+      if (why) res.risky.push(why);
+      const files = [];
+      for (const x of g) {
+        if (['cat', 'type', 'get-content', 'gc', 'head', 'tail', 'less'].includes(x.name)) files.push(...x.seg.words.slice(1).filter((a) => !a.startsWith('-')));
+        files.push(...x.seg.redirects.filter((r) => r.op === '<').map((r) => r.target));
+        if (x.db) files.push(...sqlFilesFromWords(x.seg.words));
+      }
+      scanSqlFiles(files, opts, res);
+    }
+  }
+  // A download saved to a file and then run in the same command.
+  const downloaded = new Set();
+  const normF = (f) => String(f).replace(/^\.\//, '');
+  for (const x of infos) {
+    if (!x.downloader) continue;
+    const w = x.seg.words;
+    w.forEach((a, k) => {
+      if (['-o', '--output', '-O', '--output-document'].includes(a) && w[k + 1]) downloaded.add(normF(w[k + 1]));
+      const m = /^--(output|output-document)=(.+)$/.exec(a);
+      if (m) downloaded.add(normF(m[2]));
+    });
+    x.seg.redirects.forEach((r) => OUTPUT_REDIRS.has(r.op) && downloaded.add(normF(r.target)));
+  }
+  if (downloaded.size) {
+    for (const x of infos) {
+      if (x.downloader) continue;
+      if (x.seg.words.some((wd, k) => downloaded.has(normF(wd)) && (k === 0 || x.sink))) {
+        res.risky.push('running a script straight after downloading it runs code from the internet');
+      }
+    }
+  }
+  // Substitutions: check what runs inside them too.
+  for (const inner of t.substs) {
+    const sub = analyzeShell(inner, opts, depth + 1);
+    mergeInto(res, sub);
+    if (sub.segments.some((x) => x.downloader) && infos.some((x) => x.sink)) {
+      res.risky.push('running a downloaded script runs code from the internet');
+    }
+  }
+  res.risky = uniq(res.risky);
+  return res;
+}
+
+module.exports = { analyzeShell };

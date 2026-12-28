@@ -182,7 +182,8 @@ Nothing lock-related is written into your repo.
 .claude-plugin/plugin.json        plugin manifest (version 0.2.0)
 .claude-plugin/marketplace.json   local marketplace, so this folder can be installed
 hooks/hooks.json                  wires the lock into Claude Code
-scripts/gate.js                   the lock (Node.js, no dependencies)
+scripts/gate.js                   the lock's entry point (Node.js, no dependencies)
+scripts/lib/                      the lock's logic, split by job (map in scripts/lib/README.md)
 skills/plan-feature/              the workflow, plus plan-template.md
 skills/design-database/           constraints, ownership, indexes, transactions, migrations, rollback, privacy
 skills/design-system/             smallest design, boundaries, timeouts, retries, duplicates, background work, costs
