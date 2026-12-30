@@ -25,6 +25,13 @@ function secretMsg(label, where) {
   );
 }
 
+function pageMsg(rel) {
+  return (
+    `plan-first: ${rel} is the plan page. plan-first makes it from the plan file so the two always match, and ` +
+    `nobody edits it by hand. To change what it says, change the plan (${String(rel).replace(/\.html$/i, '.md')}).`
+  );
+}
+
 function envMsg(file) {
   return (
     `plan-first: ${file} would be committed, but it holds settings and secrets and git isn't ignoring it. ` +
@@ -86,6 +93,7 @@ function requireGrants(ctx, state, need) {
 }
 
 module.exports = {
+  pageMsg,
   PROTECTED_MSG,
   PROTECTED_READ_MSG,
   AGENT_MSG,

@@ -11,6 +11,9 @@ gate.js ──> events/<event>.js ──> state.js     (load / save the signed l
                                 ├─> shell/analyze.js  (what a shell command really does)
                                 ├─> mcp.js       (what an MCP tool call does)
                                 └─> messages.js  (what Claude is told when something is blocked)
+
+after session-start, prompt, post-tool, subagent-stop and stop:
+gate.js ──> plan-view.js ──> markdown.js        (bring the plan page up to date)
 ```
 
 ## Files
@@ -33,6 +36,8 @@ gate.js ──> events/<event>.js ──> state.js     (load / save the signed l
 | `mcp.js` | Classifying MCP tool calls |
 | `messages.js` | Messages shown to Claude when blocked, and the one-time grant check |
 | `explain.js` | Readable explanation of a decision: which module classified each part, and who decided |
+| `plan-view.js` | The plan page (`docs/plans/<name>.html`): rendering it, where the plan stands, keeping it up to date |
+| `markdown.js` | A small, escaping Markdown-to-HTML renderer for the plan page |
 | `util.js` | Small helpers |
 | **shell/** | Understanding shell commands without running them |
 | `shell/tokenize.js` | Splits a command into simple commands, words, redirects and here-docs |

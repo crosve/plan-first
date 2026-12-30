@@ -118,7 +118,12 @@ How to split it:
    - **What the senior review changed**
    - **Not included**
    - **Size**: one part, or "part 1 of 3" with the list of parts
-6. End with: *"If this looks right, type `approve plan`. To change anything, just tell me."*
+6. **Show the plan as a page.** plan-first keeps a readable page of the newest plan at `docs/plans/<same-name>.html`. It shows the whole plan, plus a checklist of what `approve plan` still needs. plan-first writes and updates it; never write or edit it yourself.
+   - If you have the `Artifact` tool, publish that file as it is: `file_path` = the page, no `edits`. Don't restyle, rewrite or add to it. plan-first remakes it from the plan just before it is published, so the page always matches the plan file exactly. Put the link above the summary.
+   - After any later change to the plan or a new review, publish the same `file_path` again so the link stays current.
+   - If you can't publish (no `Artifact` tool, publishing is turned off, or the user declines), tell them where the page is (`docs/plans/<same-name>.html`) and that they can double-click it to open it in their browser.
+   - The page only shows the plan. Never add buttons, forms or anything that looks like it approves the plan. Approval is only the user typing `approve plan`.
+7. End with: *"If this looks right, type `approve plan`. To change anything, just tell me."*
 
 ## Step 4. Build, then security
 

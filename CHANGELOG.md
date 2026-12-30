@@ -2,6 +2,23 @@
 
 All notable changes to plan-first. Versions follow [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **The plan page.** plan-first keeps a readable page of the newest plan at `docs/plans/<name>.html`. It shows the whole plan (technical sections folded) and where it stands: a checklist of what `approve plan` still needs, or "Approved" or "Finished".
+  - Claude publishes it as a private claude.ai artifact and links it with the plan summary. Without artifacts, you open the file in a browser.
+  - plan-first makes it from the plan whenever the plan, its review or its approval changes, and again just before it is published, so it always matches the plan. Claude can't edit it.
+  - It has no scripts, forms or outside requests, and approves nothing.
+- The lock now checks the `Artifact` tool:
+  - it can't publish or read plan-first's private files or Claude's settings, or publish a file containing a real-looking key;
+  - a publish with `edits` changes a file, so it is checked like an edit;
+  - saving artifact files into the project needs an approved plan;
+  - review agents can't publish.
+- An eval case, `plan-page-is-offered`.
+
+### Changed
+- `approve plan` and the plan page share one list of checks (`approvalChecks` in `plans.js`). The refusal messages are unchanged.
+
 ## 0.3.0 (2026-12-28)
 
 ### Security fixes in the lock

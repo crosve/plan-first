@@ -2,7 +2,7 @@
 /** UserPromptSubmit: the exact phrases the user types to unlock things. */
 
 const { PHRASES, QUICK_FIX_MAX_FILES } = require('../constants');
-const { currentApproval, lastVerdict, listPlans, normalizePlanRef, parsePlan, readProjectFile, sidecar, testCommandProblem } = require('../plans');
+const { approvalChecks, currentApproval, listPlans, normalizePlanRef, readProjectFile, sidecar } = require('../plans');
 const { loadState, nextSeq, saveState } = require('../state');
 const { normCmd, partLabel } = require('../util');
 
@@ -23,30 +23,7 @@ function phraseApprovePlan(ctx, state) {
   if (state.finished.some((f) => f.plan === plan.rel && f.hash === plan.hash)) {
     return refuse(`${plan.rel} is already finished. New work needs a new plan.`);
   }
-  const info = parsePlan(plan.text);
-  const problems = [];
-  if (info.missing.length) problems.push(`these sections are missing: ${info.missing.join(', ')}`);
-  if (info.needsAnswer) problems.push('it still has [NEEDS ANSWER] markers');
-  const tp = testCommandProblem(info.testCommand);
-  if (tp) problems.push(tp);
-  const seniorRel = sidecar(plan.rel, 'senior');
-  const senior = readProjectFile(ctx, seniorRel);
-  if (!senior) problems.push(`the senior review (${seniorRel}) is missing`);
-  else {
-    if (!(senior.mtimeMs > plan.mtimeMs)) problems.push('the senior review is older than the plan, so the plan changed after it was reviewed');
-    const v = lastVerdict(senior.text);
-    if (v !== 'READY') problems.push(`the senior review doesn't end with \`VERDICT: READY\`${v ? ` (it says ${v})` : ''}`);
-  }
-  const sv = state.verdicts.senior;
-  if (!sv || sv.verdict !== 'READY' || !(sv.at > plan.mtimeMs)) {
-    problems.push('plan-first has no record of the senior-swe agent itself returning `VERDICT: READY` for the latest version of the plan');
-  }
-  if (info.buildsOn) {
-    const prev = normalizePlanRef(info.buildsOn);
-    if (!state.finished.some((f) => f.plan === prev)) {
-      problems.push(`this part builds on ${prev}, which isn't finished yet. Parts are built one at a time, in order`);
-    }
-  }
+  const { info, problems } = approvalChecks(ctx, state, plan);
   if (problems.length) return refuse(`${plan.rel} can't be approved yet: ${problems.join('; ')}.`);
 
   state.approved = {

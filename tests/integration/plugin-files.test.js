@@ -32,7 +32,7 @@ describe('plugin wiring', () => {
 
   test('PreToolUse matcher covers every tool that can change things', () => {
     const re = new RegExp(hooks.PreToolUse[0].matcher);
-    for (const t of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Monitor', 'CodeHost', 'Read', 'Glob', 'Grep', 'Agent', 'Task', 'Workflow', 'mcp__github__create_pull_request', 'mcp__postgres__query']) {
+    for (const t of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Monitor', 'CodeHost', 'Read', 'Glob', 'Grep', 'Agent', 'Task', 'Workflow', 'Artifact', 'mcp__github__create_pull_request', 'mcp__postgres__query']) {
       assert.ok(re.test(t), `${t} not matched`);
     }
     for (const t of ['WebFetch', 'WebSearch', 'AskUserQuestion', 'TaskList']) assert.ok(!re.test(t), `${t} should not need the gate`);
@@ -40,7 +40,7 @@ describe('plugin wiring', () => {
 
   test('test passes are recorded on PostToolUse (success only) and failures on PostToolUseFailure', () => {
     const re = new RegExp(hooks.PostToolUse[0].matcher);
-    assert.ok(re.test('Bash') && re.test('Write') && re.test('Agent'));
+    assert.ok(re.test('Bash') && re.test('Write') && re.test('Agent') && re.test('Artifact'));
     assert.ok(new RegExp(hooks.PostToolUseFailure[0].matcher).test('Bash'));
   });
 

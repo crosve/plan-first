@@ -144,8 +144,52 @@ function currentApproval(ctx, state) {
   return null;
 }
 
+/**
+ * Everything `approve plan` checks about a plan, as a list the user can read.
+ * Each check has a plain label, whether it passed, the problems Claude is told
+ * about, and a short plain-English note for the plan page.
+ */
+function approvalChecks(ctx, state, plan) {
+  const info = parsePlan(plan.text);
+  const checks = [];
+  const add = (key, label, problems, note) => checks.push({ key, label, ok: !problems.length, problems, note: problems.length ? note : '' });
+
+  add('sections', 'Every section is filled in', info.missing.length ? [`these sections are missing: ${info.missing.join(', ')}`] : [], `Missing: ${info.missing.join(', ')}.`);
+  add('answers', 'No questions left open', info.needsAnswer ? ['it still has [NEEDS ANSWER] markers'] : [], 'Some answers are still needed. Look for "NEEDS ANSWER" below.');
+  const tp = testCommandProblem(info.testCommand);
+  add('tests', 'Has a real command that runs all the tests', tp ? [tp] : [], 'The plan needs one command that runs every test and fails when a test fails.');
+
+  const seniorRel = sidecar(plan.rel, 'senior');
+  const senior = readProjectFile(ctx, seniorRel);
+  const sp = [];
+  let note = 'Not reviewed yet.';
+  if (!senior) sp.push(`the senior review (${seniorRel}) is missing`);
+  else {
+    const v = lastVerdict(senior.text);
+    if (!(senior.mtimeMs > plan.mtimeMs)) {
+      sp.push('the senior review is older than the plan, so the plan changed after it was reviewed');
+      note = 'The plan changed after the review, so it needs reviewing again.';
+    } else if (v !== 'READY') note = v === 'NOT READY' ? 'The reviewer found problems that need fixing first.' : 'The review has no verdict yet.';
+    if (v !== 'READY') sp.push(`the senior review doesn't end with \`VERDICT: READY\`${v ? ` (it says ${v})` : ''}`);
+  }
+  const sv = state.verdicts.senior;
+  if (!sv || sv.verdict !== 'READY' || !(sv.at > plan.mtimeMs)) {
+    sp.push('plan-first has no record of the senior-swe agent itself returning `VERDICT: READY` for the latest version of the plan');
+    if (senior && sp.length === 1) note = "plan-first didn't see the reviewer return READY for this version of the plan.";
+  }
+  add('review', 'Checked by the senior reviewer: READY', sp, note);
+
+  if (info.buildsOn) {
+    const prev = normalizePlanRef(info.buildsOn);
+    const done = state.finished.some((f) => f.plan === prev);
+    add('builds-on', `The part before it is finished (${prev})`, done ? [] : [`this part builds on ${prev}, which isn't finished yet. Parts are built one at a time, in order`], 'Parts are built one at a time, in order.');
+  }
+  return { info, checks, problems: checks.flatMap((c) => c.problems) };
+}
+
 module.exports = {
   isPlanName,
+  approvalChecks,
   readProjectFile,
   listPlans,
   sidecar,

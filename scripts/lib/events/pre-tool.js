@@ -5,9 +5,10 @@ const fs = require('fs');
 const path = require('path');
 const { AGENT_TOOLS, FILE_TOOLS, PLAN_DOC_RE, QUICK_FIX_MAX_FILES, READ_TOOLS, SHELL_TOOLS } = require('../constants');
 const { classifyMcp, collectStrings } = require('../mcp');
-const { AGENT_MSG, PROTECTED_MSG, PROTECTED_READ_MSG, deny, envMsg, lockedMsg, pushMsg, requireGrants, riskyMsg, secretMsg } = require('../messages');
+const { AGENT_MSG, PROTECTED_MSG, PROTECTED_READ_MSG, deny, envMsg, lockedMsg, pageMsg, pushMsg, requireGrants, riskyMsg, secretMsg } = require('../messages');
 const { isEnvFile, isPlanDocTarget, isProtectedPath, isTmpTarget, mentionsDataDir, mentionsSettings, quickFixBlockedReason, relInProject } = require('../paths');
 const { currentApproval, sidecar } = require('../plans');
+const { isPlanPagePath, refreshPlanPages } = require('../plan-view');
 const { gitIgnored, gitLines } = require('../repo');
 const { findSecret } = require('../secrets');
 const { modeLine, shellLines } = require('../explain');
@@ -36,6 +37,7 @@ function checkFileTool(ctx, state, mode, active, ti) {
   if (ctx.trace) ctx.trace.push(`file: ${rel || abs}${rel && PLAN_DOC_RE.test(rel) ? ' (a plan or notes file)' : ''}`);
   if (isProtectedPath(ctx, abs)) return deny(PROTECTED_MSG, 'paths.js (protected: lock state, plugin or Claude settings)');
   if (mode.agent) return deny(AGENT_MSG, 'events/pre-tool.js (review agents are read-only)');
+  if (isPlanPagePath(ctx, abs)) return deny(pageMsg(rel), 'plan-view.js (plan pages are made by plan-first)');
   const secret = findSecret(content);
   if (secret && !(isEnvFile(abs) && gitIgnored(ctx, abs))) return deny(secretMsg(secret, rel || abs), `secrets.js (${secret})`);
 
@@ -211,6 +213,71 @@ function checkMcp(ctx, state, mode, tool, ti) {
   return requireGrants(ctx, state, { risky: m.risky ? [m.risky] : [] });
 }
 
+/** Local files an Artifact call reads (to publish) or writes (`edits`, or `read` into `out_dir`). */
+function artifactPaths(ctx, ti) {
+  const resolve = (base, p) => path.resolve(base, String(p).replace(/^~(?=[\\/]|$)/, ctx.home));
+  const root = typeof ti.root === 'string' && ti.root ? resolve(ctx.projectDir, ti.root) : ctx.projectDir;
+  const sources = [];
+  if (typeof ti.root === 'string' && ti.root) sources.push(root);
+  if (typeof ti.file_path === 'string' && ti.file_path) sources.push(resolve(ctx.projectDir, ti.file_path));
+  for (const f of Array.isArray(ti.file_paths) ? ti.file_paths : []) if (typeof f === 'string' && f) sources.push(resolve(ctx.projectDir, f));
+  const files = ti.files;
+  if (Array.isArray(files)) {
+    for (const f of files) if (f && typeof f.path === 'string') sources.push(resolve(root, f.path));
+  } else if (files && typeof files === 'object') {
+    for (const v of Object.values(files)) {
+      if (typeof v === 'string') sources.push(resolve(root, v));
+      else if (v && typeof v.from === 'string') sources.push(resolve(root, v.from));
+    }
+  }
+  const outDir = typeof ti.out_dir === 'string' && ti.out_dir ? resolve(ctx.projectDir, ti.out_dir) : null;
+  return { sources, outDir };
+}
+
+function checkArtifact(ctx, state, mode, active, ti) {
+  const action = String(ti.action || 'publish');
+  if (mode.agent && !['read', 'list'].includes(action)) return deny(AGENT_MSG, 'events/pre-tool.js (review agents are read-only)');
+  const { sources, outDir } = artifactPaths(ctx, ti);
+  for (const abs of outDir ? sources.concat(outDir) : sources) {
+    if (ctx.trace) ctx.trace.push(`artifact file: ${relInProject(ctx, realish(abs)) || abs}`);
+    if (/plugins[\\/]+data\b/i.test(abs) || /state-key/.test(abs) || isInside(realish(abs), ctx.dataDir) || isProtectedPath(ctx, abs)) {
+      return deny(PROTECTED_READ_MSG, "events/pre-tool.js (checkArtifact: plan-first's private files or Claude's settings)");
+    }
+  }
+  if (outDir && action === 'read') {
+    if (!mode.building) return deny(lockedMsg(ctx, state, `Saving artifact files into ${relInProject(ctx, realish(outDir)) || outDir} needs an approved plan. Leave out out_dir to save them in your scratchpad.`), 'events/pre-tool.js (lock: saving artifact files needs a plan)');
+    if (!relInProject(ctx, realish(outDir)) && !isTmpTarget(ctx, outDir)) return deny(`plan-first: ${outDir} is outside this project. plan-first only lets Claude change files inside the project (and temporary folders).`, 'paths.js (outside the project)');
+  }
+  if (action !== 'publish') return {};
+  if (Array.isArray(ti.edits) && ti.edits.length) {
+    // A publish with edits also changes the file on disk, so it is checked like an edit.
+    const r = checkFileTool(ctx, state, mode, active, { file_path: ti.file_path, edits: ti.edits.map((e) => ({ new_string: e && e.new_str })) });
+    if (r.deny) return r;
+  }
+  for (const abs of sources) {
+    let text = '';
+    try {
+      const st = fs.statSync(abs);
+      if (!st.isFile() || st.size > 4 * 1024 * 1024) continue;
+      text = fs.readFileSync(abs, 'utf8');
+    } catch (_) {
+      continue;
+    }
+    const secret = findSecret(text);
+    if (secret) return deny(secretMsg(secret, `${relInProject(ctx, realish(abs)) || abs}, which would be published`), `secrets.js (${secret})`);
+  }
+  const page = typeof ti.file_path === 'string' && ti.file_path ? path.resolve(ctx.projectDir, ti.file_path) : null;
+  if (page && isPlanPagePath(ctx, page) && !ctx.dryRun) {
+    // Re-make the page from the plan right before it is published, so the published page is exactly the plan.
+    try {
+      refreshPlanPages(ctx, state, relInProject(ctx, realish(page)).replace(/\.html$/i, '.md'));
+    } catch (_) {
+      /* publishing the existing page is still fine */
+    }
+  }
+  return {};
+}
+
 function onPreTool(ctx) {
   const tool = String(ctx.input.tool_name || '');
   const ti = ctx.input.tool_input && typeof ctx.input.tool_input === 'object' ? ctx.input.tool_input : {};
@@ -226,6 +293,7 @@ function onPreTool(ctx) {
   else if (AGENT_TOOLS.has(tool) || tool === 'Workflow') r = mode.agent ? deny(AGENT_MSG, 'events/pre-tool.js (review agents cannot start agents)') : {};
   else if (READ_TOOLS.has(tool)) r = checkReadTool(ctx, tool, ti);
   else if (tool.startsWith('mcp__')) r = checkMcp(ctx, state, mode, tool, ti);
+  else if (tool === 'Artifact') r = checkArtifact(ctx, state, mode, active, ti);
 
   if (r.consume) {
     if (r.consume.risky) state.risky = null;

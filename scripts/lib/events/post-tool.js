@@ -44,7 +44,7 @@ function onPostTool(ctx, failed) {
       else state.testPass = { command: active.testCommand, at: ctx.now, seq: nextSeq(state) };
       state._dirty = true;
     }
-  } else if (FILE_TOOLS.has(tool) && !failed) {
+  } else if ((FILE_TOOLS.has(tool) || (tool === 'Artifact' && Array.isArray(ti.edits) && ti.edits.length)) && !failed) {
     const raw = ti.file_path || ti.notebook_path || ti.path || '';
     if (raw) {
       const abs = realish(path.isAbsolute(raw) ? raw : path.join(ctx.projectDir, raw));

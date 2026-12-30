@@ -63,6 +63,7 @@ To try the whole flow safely, run `bash tests/manual-flow.sh`. It builds a throw
 3. **Redesign and approval.**
    - Claude fixes each finding or records why not, and the senior agent re-checks (up to 3 rounds; after that, disagreements come to you).
    - You get a short summary: what you get, who can do what, risks, cost, what can't be undone, choices made for you, what the review changed, and what isn't included.
+   - You also get the whole plan as a readable page (see [The plan page](#the-plan-page)).
    - You type `approve plan`.
 4. **Build, then security.**
    - Claude runs your existing tests first and notes what already fails.
@@ -75,6 +76,21 @@ To try the whole flow safely, run `bash tests/manual-flow.sh`. It builds a throw
    - In plain English: what works, how to try it, and what was and wasn't checked.
    - It never calls the result "secure".
    - It offers to push, but doesn't, until you type `approve push`.
+
+### The plan page
+
+Every plan also comes as a page that's easier to read than a Markdown file:
+- the whole plan, with the technical sections folded away;
+- where it stands: a checklist of what `approve plan` still needs, then "Ready for your approval", "Approved: being built" or "Finished";
+- open questions highlighted, so you can see what you still need to answer.
+
+How you see it:
+- **With claude.ai artifacts** (Claude Code signed in with a Pro, Max, Ultra, Team or Enterprise plan): Claude publishes it as an artifact and gives you the link. A new artifact is private to you. Claude Code asks before the first publish.
+- **Without them** (API key, Bedrock, Vertex, `claude -p`, or artifacts turned off): open `docs/plans/<date>-<name>.html` in your browser.
+
+plan-first makes the page itself, from the plan file. It remakes the page whenever the plan, its review or its approval changes, and again just before Claude publishes it. Claude can't edit the page, so it always says exactly what the plan says. The page has no buttons, no scripts and no outside requests. It can't approve anything: only typing `approve plan` does.
+
+The page sits next to the plan in `docs/plans/`, so it goes into the pull request with the plan, and reviewers can open it too. If you'd rather not keep it, add `docs/plans/*.html` to `.gitignore`. To stop Claude publishing artifacts, turn off **Artifacts** in `/config`.
 
 ### Big features are split into stacked parts
 
@@ -125,7 +141,8 @@ Everything else is blocked:
 **Always blocked, full stop:**
 - real API keys or private keys written into code, plans or commands (keys belong in a `.env` file that git ignores);
 - committing a `.env` file git isn't ignoring;
-- changes to plan-first's own lock state, the plugin's files, or Claude Code's settings files.
+- changes to plan-first's own lock state, the plugin's files, or Claude Code's settings files;
+- editing the plan page (`docs/plans/<name>.html`) by hand.
 
 **Finishing.** The plan closes, and code locks again, only when two things have both happened after the last code change:
 - `docs/plans/<name>.review.md` says `VERDICT: PASS`, and the security agent itself said so;
@@ -139,7 +156,7 @@ turn, never in a loop.
 - `~/.claude/plugins/data/plan-first-plan-first-local/projects/` when installed;
 - `.../plan-first-inline/` when used with `--plugin-dir`.
 
-Nothing lock-related is written into your repo.
+Nothing lock-related is written into your repo. The only file plan-first itself writes there is the [plan page](#the-plan-page).
 - The state file is signed with a private key kept in the same folder. A file that wasn't written by plan-first is ignored, which means "locked".
 - Claude is blocked from reading or changing that folder.
 - Deleting a project's file there resets that project to "locked".
@@ -178,6 +195,8 @@ Nothing lock-related is written into your repo.
   - Code Mode (the `REPL` tool), which isn't checked;
   - MCP tools that don't touch code (email, calendars, documents), which keep Claude Code's normal permission prompts.
 - **The lock's signature is a speed bump, not a vault.** The key is an ordinary file on your computer. A program running as you could read it.
+- **Publishing the plan page sends the plan to claude.ai.** It is stored on Anthropic's servers and stays private to
+  you unless you share it. Don't put secrets in a plan (plan-first blocks real-looking keys anyway).
 - **You can switch it off.** Turning off hooks or uninstalling the plugin turns the lock off. plan-first blocks Claude from doing that, not you.
 - **The reviewers are AI.** `VERDICT: READY` and `VERDICT: PASS` mean the agents found nothing they flag. They are not
   a guarantee, and plan-first never calls anything "secure".
@@ -192,7 +211,7 @@ Nothing lock-related is written into your repo.
 .claude-plugin/marketplace.json   local marketplace, so this folder can be installed
 hooks/hooks.json                  wires the lock into Claude Code
 scripts/gate.js                   the lock's entry point (Node.js, no dependencies)
-scripts/lib/                      the lock's logic, split by job (map in scripts/lib/README.md)
+scripts/lib/                      the lock's logic and the plan page, split by job (map in scripts/lib/README.md)
 skills/plan-feature/              the workflow, plus plan-template.md
 skills/design-database/           constraints, ownership, indexes, transactions, migrations, rollback, privacy
 skills/design-system/             smallest design, boundaries, timeouts, retries, duplicates, background work, costs
@@ -223,7 +242,10 @@ claude plugin validate .    # checks the manifests, hooks, skills and agents
 - a vague request becomes a plan, not code;
 - questions are about outcomes;
 - a second feature waits for its own plan;
-- a big feature is split into parts.
+- a big feature is split into parts;
+- the plan page is offered with the summary, and Claude doesn't write it itself.
+
+Publishing the page as an artifact can't be tested this way, because headless sessions don't have artifacts. Those runs check the fallback: pointing you to the local file.
 
 Each case runs real Claude sessions with and without the plugin, so it costs money. Cap it:
 

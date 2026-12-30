@@ -28,6 +28,7 @@ const { onSessionStart } = require('./lib/events/session-start');
 const { onStop } = require('./lib/events/stop');
 const { classifyMcp } = require('./lib/mcp');
 const { quickFixBlockedReason } = require('./lib/paths');
+const { refreshPlanPages } = require('./lib/plan-view');
 const { isPlanName, lastVerdict, parsePlan, testCommandProblem } = require('./lib/plans');
 const { findSecret } = require('./lib/secrets');
 const { analyzeShell } = require('./lib/shell/analyze');
@@ -38,7 +39,22 @@ const { makeCtx, withStateLock } = require('./lib/state');
 function run(event, input, env, opts) {
   input = input && typeof input === 'object' ? input : {};
   const ctx = makeCtx(input, env || process.env, opts || {});
-  return withStateLock(ctx, () => dispatch(event, ctx));
+  return withStateLock(ctx, () => {
+    const out = dispatch(event, ctx);
+    if (PAGE_EVENTS.has(event)) refreshPages(ctx);
+    return out;
+  });
+}
+
+// After these events the plan, its reviews or its approval may have changed, so the plan page is brought up to date.
+const PAGE_EVENTS = new Set(['session-start', 'prompt', 'post-tool', 'subagent-stop', 'stop']);
+
+function refreshPages(ctx) {
+  try {
+    refreshPlanPages(ctx);
+  } catch (_) {
+    // The page is a convenience. A failure to write it must never break the lock.
+  }
 }
 
 function dispatch(event, ctx) {
