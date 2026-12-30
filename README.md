@@ -207,7 +207,7 @@ Nothing lock-related is written into your repo. The only file plan-first itself 
 ## What's in this folder
 
 ```
-.claude-plugin/plugin.json        plugin manifest (version 0.3.0)
+.claude-plugin/plugin.json        plugin manifest (version 0.4.0)
 .claude-plugin/marketplace.json   local marketplace, so this folder can be installed
 hooks/hooks.json                  wires the lock into Claude Code
 scripts/gate.js                   the lock's entry point (Node.js, no dependencies)

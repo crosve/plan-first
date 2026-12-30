@@ -1,6 +1,6 @@
 {
   "name": "plan-first",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Development scripts for the plan-first Claude Code plugin. The plugin itself has no dependencies; nothing here needs installing.",
   "scripts": {

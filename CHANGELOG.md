@@ -2,7 +2,7 @@
 
 All notable changes to plan-first. Versions follow [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 0.4.0 (2026-12-30)
 
 ### Added
 - **The plan page.** plan-first keeps a readable page of the newest plan at `docs/plans/<name>.html`. It shows the whole plan (technical sections folded) and where it stands: a checklist of what `approve plan` still needs, or "Approved" or "Finished".
